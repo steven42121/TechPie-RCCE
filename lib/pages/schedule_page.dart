@@ -135,8 +135,7 @@ class _SchedulePageState extends State<SchedulePage> {
   bool? _showSundayOverride;
   bool _showGhostCourses = false;
 
-  bool get _showSaturday =>
-      _showSaturdayOverride ?? _semesterHasCoursesOnDay(6);
+  bool get _showSaturday => _showSaturdayOverride ?? _semesterHasCoursesOnDay(6);
   bool get _showSunday => _showSundayOverride ?? _semesterHasCoursesOnDay(7);
 
   bool _semesterHasCoursesOnDay(int dayOfWeek) {
@@ -185,9 +184,8 @@ class _SchedulePageState extends State<SchedulePage> {
       _auth = services.authService;
       _tpAuth = services.thirdPartyAuthService;
       _storage = services.storageService;
-      _viewMode = _storage.scheduleViewMode == 'agenda'
-          ? _ScheduleViewMode.agenda
-          : _ScheduleViewMode.week;
+      _viewMode =
+          _storage.scheduleViewMode == 'agenda' ? _ScheduleViewMode.agenda : _ScheduleViewMode.week;
       _showSaturdayOverride = _storage.scheduleShowSaturday;
       _showSundayOverride = _storage.scheduleShowSunday;
       _showGhostCourses = _storage.scheduleShowGhostCourses;
@@ -234,15 +232,11 @@ class _SchedulePageState extends State<SchedulePage> {
     await _schedule.fetchAll();
     await _assignments.fetchPlatform('exam');
     if (!mounted) return;
-    final hasError =
-        _schedule.error != null ||
-        _assignments.platformErrors.containsKey('exam');
+    final hasError = _schedule.error != null || _assignments.platformErrors.containsKey('exam');
     showAdaptiveFeedback(
       context: context,
       message: hasError ? '刷新失败' : '已刷新',
-      style: hasError
-          ? AdaptiveFeedbackStyle.error
-          : AdaptiveFeedbackStyle.success,
+      style: hasError ? AdaptiveFeedbackStyle.error : AdaptiveFeedbackStyle.success,
       duration: const Duration(seconds: 2),
     );
   }
@@ -279,27 +273,20 @@ class _SchedulePageState extends State<SchedulePage> {
   }
 
   List<ExamAssignment> get _semesterExams => examsForSemester(
-    _assignments.visibleAssignments,
-    _schedule.selectedSemesterId,
-  );
+        _assignments.visibleAssignments,
+        _schedule.selectedSemesterId,
+      );
 
   void _rebuildCourses() {
     if (!mounted) return;
     setState(() {
-      final sameSemester =
-          _hasBuiltCourses &&
-          _displayedSemesterId == _schedule.selectedSemesterId;
-      final sameCalendar =
-          sameSemester && _displayedTermBegin == _schedule.termBegin;
-      final preserveWeek = _viewMode == _ScheduleViewMode.agenda
-          ? sameCalendar
-          : isDesktop() && sameCalendar;
-      final initialWeek = !_schedule.isTodayInTerm
-          ? 1
-          : _schedule.currentWeek();
-      _currentWeek = (preserveWeek ? _currentWeek : initialWeek)
-          .clamp(1, _schedule.totalWeeks)
-          .toInt();
+      final sameSemester = _hasBuiltCourses && _displayedSemesterId == _schedule.selectedSemesterId;
+      final sameCalendar = sameSemester && _displayedTermBegin == _schedule.termBegin;
+      final preserveWeek =
+          _viewMode == _ScheduleViewMode.agenda ? sameCalendar : isDesktop() && sameCalendar;
+      final initialWeek = !_schedule.isTodayInTerm ? 1 : _schedule.currentWeek();
+      _currentWeek =
+          (preserveWeek ? _currentWeek : initialWeek).clamp(1, _schedule.totalWeeks).toInt();
       if (!preserveWeek) {
         _agendaAnchorWeek = _currentWeek;
         _agendaAwayFromToday = false;
@@ -328,10 +315,7 @@ class _SchedulePageState extends State<SchedulePage> {
   }
 
   void _goToCurrentWeek() {
-    final computedWeek = _schedule
-        .currentWeek()
-        .clamp(1, _schedule.totalWeeks)
-        .toInt();
+    final computedWeek = _schedule.currentWeek().clamp(1, _schedule.totalWeeks).toInt();
 
     _setWeek(computedWeek);
   }
@@ -348,16 +332,16 @@ class _SchedulePageState extends State<SchedulePage> {
     unawaited(
       _weekPageController
           .animateToPage(
-            target - 1,
-            duration: appAnimationDuration(
-              context,
-              const Duration(milliseconds: 280),
-            ),
-            curve: appAnimationCurve(Curves.easeOutCubic),
-          )
+        target - 1,
+        duration: appAnimationDuration(
+          context,
+          const Duration(milliseconds: 280),
+        ),
+        curve: appAnimationCurve(Curves.easeOutCubic),
+      )
           .whenComplete(() {
-            if (_pagerTargetWeek == target) _pagerTargetWeek = null;
-          }),
+        if (_pagerTargetWeek == target) _pagerTargetWeek = null;
+      }),
     );
   }
 
@@ -412,8 +396,7 @@ class _SchedulePageState extends State<SchedulePage> {
     if (!AdaptiveNavigationScaffold.coordinatesPrimaryScroll()) {
       return _agendaController.hasClients ? _agendaController.position : null;
     }
-    final ctx =
-        _agendaTodayStart.currentContext ??
+    final ctx = _agendaTodayStart.currentContext ??
         _agendaWeekStarts[_agendaAnchorWeek]?.currentContext ??
         _agendaWeekStarts.values
             .map((k) => k.currentContext)
@@ -424,17 +407,13 @@ class _SchedulePageState extends State<SchedulePage> {
   void _jumpToAgendaWeek(int week) {
     final position = _agendaScrollPosition;
     if (position == null) return;
-    final start = week == _agendaTodayWeek
-        ? _agendaTodayStart
-        : _agendaWeekStarts[week];
+    final start = week == _agendaTodayWeek ? _agendaTodayStart : _agendaWeekStarts[week];
     final offset = _agendaOffset(start);
     if (offset == null) _agendaAnchorWeek = week;
     _setCurrentWeek(week);
     if (offset == null) return;
     position.jumpTo(
-      offset
-          .clamp(position.minScrollExtent, position.maxScrollExtent)
-          .toDouble(),
+      offset.clamp(position.minScrollExtent, position.maxScrollExtent).toDouble(),
     );
   }
 
@@ -446,10 +425,7 @@ class _SchedulePageState extends State<SchedulePage> {
       if (!mounted || _viewMode != _ScheduleViewMode.agenda) return;
       final position = _agendaScrollPosition;
       if (position == null || !position.hasContentDimensions) return;
-      final actualCurrentWeek = _schedule
-          .currentWeek()
-          .clamp(1, _schedule.totalWeeks)
-          .toInt();
+      final actualCurrentWeek = _schedule.currentWeek().clamp(1, _schedule.totalWeeks).toInt();
       var visibleWeek = _currentWeek;
       int? firstWeek;
       double? firstOffset;
@@ -463,18 +439,15 @@ class _SchedulePageState extends State<SchedulePage> {
           break;
         }
       }
-      if (firstWeek != null &&
-          firstOffset != null &&
-          position.pixels < firstOffset) {
+      if (firstWeek != null && firstOffset != null && position.pixels < firstOffset) {
         visibleWeek = firstWeek;
       }
       final todayOffset = _agendaOffset(_agendaTodayStart);
       final awayFromToday = todayOffset != null
           ? (position.pixels - todayOffset).abs() >= _returnToTodaySize
           : visibleWeek != actualCurrentWeek;
-      final todayIsAbove = todayOffset != null
-          ? todayOffset < position.pixels
-          : actualCurrentWeek < visibleWeek;
+      final todayIsAbove =
+          todayOffset != null ? todayOffset < position.pixels : actualCurrentWeek < visibleWeek;
       final nextWeek = visibleWeek.clamp(1, _schedule.totalWeeks).toInt();
       final weekChanged = nextWeek != _currentWeek;
       if (awayFromToday != _agendaAwayFromToday ||
@@ -515,10 +488,7 @@ class _SchedulePageState extends State<SchedulePage> {
       return;
     }
 
-    final computedWeek = _schedule
-        .currentWeek()
-        .clamp(1, _schedule.totalWeeks)
-        .toInt();
+    final computedWeek = _schedule.currentWeek().clamp(1, _schedule.totalWeeks).toInt();
     final isInTerm = _schedule.isTodayInTerm;
     unawaited(
       CNBottomSheet.show<void>(
@@ -530,8 +500,7 @@ class _SchedulePageState extends State<SchedulePage> {
 
           return StatefulBuilder(
             builder: (context, setModalState) {
-              final isViewingCurrentWeek =
-                  isInTerm && _currentWeek == computedWeek;
+              final isViewingCurrentWeek = isInTerm && _currentWeek == computedWeek;
 
               void selectWeek(int week) {
                 _setWeek(week);
@@ -576,9 +545,8 @@ class _SchedulePageState extends State<SchedulePage> {
                           spacing: TpTokens.space2,
                           children: [
                             TextButton(
-                              onPressed: _currentWeek > 1
-                                  ? () => selectWeek(_currentWeek - 1)
-                                  : null,
+                              onPressed:
+                                  _currentWeek > 1 ? () => selectWeek(_currentWeek - 1) : null,
                               child: const Text('上一周'),
                             ),
                             TextButton(
@@ -597,8 +565,7 @@ class _SchedulePageState extends State<SchedulePage> {
                           itemBuilder: (context, index) {
                             final week = index + 1;
                             final selected = week == _currentWeek;
-                            final isActualCurrentWeek =
-                                isInTerm && week == computedWeek;
+                            final isActualCurrentWeek = isInTerm && week == computedWeek;
 
                             return ListTile(
                               selected: selected,
@@ -609,9 +576,7 @@ class _SchedulePageState extends State<SchedulePage> {
                                     )
                                   : const SizedBox(width: 24),
                               title: Text('第 $week 周'),
-                              subtitle: isActualCurrentWeek
-                                  ? const Text('本周')
-                                  : null,
+                              subtitle: isActualCurrentWeek ? const Text('本周') : null,
                               onTap: () => selectWeek(week),
                             );
                           },
@@ -650,8 +615,7 @@ class _SchedulePageState extends State<SchedulePage> {
     return 'course_table_$safe.ics';
   }
 
-  String get _defaultCalendarName =>
-      _semesterLabel.isEmpty ? '课程表' : _semesterLabel;
+  String get _defaultCalendarName => _semesterLabel.isEmpty ? '课程表' : _semesterLabel;
 
   void _startExportCalendar() {
     if (_exportingCalendar) return;
@@ -682,8 +646,7 @@ class _SchedulePageState extends State<SchedulePage> {
         : _defaultCalendarName;
     if (!mounted || calendarName == null || calendarName.trim().isEmpty) return;
 
-    Future<SavedIcsFile> saveCalendarFile(IcsSaveLocation location) =>
-        _icsExport.saveCalendar(
+    Future<SavedIcsFile> saveCalendarFile(IcsSaveLocation location) => _icsExport.saveCalendar(
           table: table,
           termBegin: termBegin,
           fileName: fileName,
@@ -693,8 +656,7 @@ class _SchedulePageState extends State<SchedulePage> {
           exams: exams,
         );
 
-    final missingDates =
-        termBegin == null &&
+    final missingDates = termBegin == null &&
         (table.courses.any((course) => course.dates == null) ||
             customCourses.any((course) => !course.isOneOff));
     final exportNote = missingDates ? '（仅含日期已知的课程）' : '';
@@ -720,12 +682,8 @@ class _SchedulePageState extends State<SchedulePage> {
           if (!mounted) return;
           showAdaptiveFeedback(
             context: context,
-            message: imported > 0
-                ? '已导入 $imported 个日程到“$calendarName”$exportNote'
-                : '没有可导入的日程',
-            style: imported > 0
-                ? AdaptiveFeedbackStyle.success
-                : AdaptiveFeedbackStyle.info,
+            message: imported > 0 ? '已导入 $imported 个日程到“$calendarName”$exportNote' : '没有可导入的日程',
+            style: imported > 0 ? AdaptiveFeedbackStyle.success : AdaptiveFeedbackStyle.info,
           );
           return;
         } catch (_) {
@@ -834,26 +792,20 @@ class _SchedulePageState extends State<SchedulePage> {
     final auth = sp.authService;
     final tpAuth = sp.thirdPartyAuthService;
     final isInTerm = _schedule.isTodayInTerm;
-    final actualCurrentWeek = _schedule
-        .currentWeek()
-        .clamp(1, _schedule.totalWeeks)
-        .toInt();
+    final actualCurrentWeek = _schedule.currentWeek().clamp(1, _schedule.totalWeeks).toInt();
     final isViewingCurrentWeek = isInTerm && _currentWeek == actualCurrentWeek;
     final isAgenda = _viewMode == _ScheduleViewMode.agenda;
-    final showToday =
-        isAgenda &&
+    final showToday = isAgenda &&
         isInTerm &&
         auth.isLoggedIn &&
         tpAuth.hasIdsBinding &&
         (!isViewingCurrentWeek || _agendaAwayFromToday);
-    final todayIsAbove = _agendaAwayFromToday
-        ? _agendaTodayIsAbove
-        : actualCurrentWeek < _currentWeek;
+    final todayIsAbove =
+        _agendaAwayFromToday ? _agendaTodayIsAbove : actualCurrentWeek < _currentWeek;
     final topInset = AdaptiveNavigationScaffold.contentTopInsetOf(context);
 
     return AdaptiveNavigationScaffold(
-      extendBodyBehindAppBar:
-          AdaptiveNavigationScaffold.extendsBodyBehindAppBar(),
+      extendBodyBehindAppBar: AdaptiveNavigationScaffold.extendsBodyBehindAppBar(),
       appBar: AdaptiveNavigationScaffold.adaptiveBar(
         ios: () => IosNativeNavigationBar(
           title: '第 $_currentWeek 周',
@@ -952,8 +904,7 @@ class _SchedulePageState extends State<SchedulePage> {
                         hoverColor: colors.textPrimary.withValues(
                           alpha: colors.isDark ? 0.06 : 0.04,
                         ),
-                        onTap: () =>
-                            _showWeekPicker(showAdjacentWeeks: isAgenda),
+                        onTap: () => _showWeekPicker(showAdjacentWeeks: isAgenda),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: TpTokens.space1,
@@ -968,10 +919,7 @@ class _SchedulePageState extends State<SchedulePage> {
                         ),
                       ),
               ),
-              if (usesSidebarLayout(context) &&
-                  !isAgenda &&
-                  isInTerm &&
-                  !isViewingCurrentWeek) ...[
+              if (usesSidebarLayout(context) && !isAgenda && isInTerm && !isViewingCurrentWeek) ...[
                 const SizedBox(width: 8),
                 TextButton.icon(
                   onPressed: _goToCurrentWeek,
@@ -997,9 +945,7 @@ class _SchedulePageState extends State<SchedulePage> {
               IconButton(
                 icon: const Icon(TpIcons.chevronRight),
                 tooltip: '下一周',
-                onPressed: _currentWeek < _schedule.totalWeeks
-                    ? _nextWeek
-                    : null,
+                onPressed: _currentWeek < _schedule.totalWeeks ? _nextWeek : null,
               ),
               IconButton(
                 tooltip: _exportingCalendar ? '正在导出课表' : '导出课表',
@@ -1029,8 +975,7 @@ class _SchedulePageState extends State<SchedulePage> {
                         value: 'refresh',
                         label: '刷新',
                         sfSymbol: 'arrow.clockwise',
-                        enabled:
-                            auth.isLoggedIn &&
+                        enabled: auth.isLoggedIn &&
                             tpAuth.hasIdsBinding &&
                             !_schedule.loading &&
                             !_assignments.loading,
@@ -1130,18 +1075,14 @@ class _SchedulePageState extends State<SchedulePage> {
                             ),
                             const SizedBox(height: TpTokens.space2),
                             Text(
-                              auth.isLoggedIn
-                                  ? '绑定统一身份认证后即可自动同步学期课表与考试安排'
-                                  : '登录后可同步课表、自定义课程及日历导出',
+                              auth.isLoggedIn ? '绑定统一身份认证后即可自动同步学期课表与考试安排' : '登录后可同步课表、自定义课程及日历导出',
                               style: TpTypography.itemMeta(colors),
                               textAlign: TextAlign.center,
                             ),
                             const SizedBox(height: TpTokens.space4),
                             AdaptiveButton(
                               label: auth.isLoggedIn ? '去绑定 IDS' : '登录',
-                              icon: auth.isLoggedIn
-                                  ? TpIcons.linkedAccounts
-                                  : TpIcons.login,
+                              icon: auth.isLoggedIn ? TpIcons.linkedAccounts : TpIcons.login,
                               sfSymbol: auth.isLoggedIn
                                   ? 'person.crop.circle.badge.plus'
                                   : 'person.crop.circle.badge.checkmark',
@@ -1153,17 +1094,14 @@ class _SchedulePageState extends State<SchedulePage> {
                                   unawaited(
                                     pushAdaptivePage<void>(
                                       context,
-                                      builder: (_) =>
-                                          const ThirdPartyAccountsPage(),
+                                      builder: (_) => const ThirdPartyAccountsPage(),
                                     ),
                                   );
                                 } else {
                                   unawaited(startUniAuthLogin(context));
                                 }
                               },
-                              accessibilityLabel: auth.isLoggedIn
-                                  ? '绑定 IDS 账号'
-                                  : '登录 TechPie',
+                              accessibilityLabel: auth.isLoggedIn ? '绑定 IDS 账号' : '登录 TechPie',
                             ),
                           ],
                         ),
@@ -1183,11 +1121,8 @@ class _SchedulePageState extends State<SchedulePage> {
                             _agendaAnchorWeek = _currentWeek;
                             _agendaAwayFromToday = false;
                             _agendaTodayIsAbove =
-                                _schedule
-                                    .currentWeek()
-                                    .clamp(1, _schedule.totalWeeks)
-                                    .toInt() <
-                                _currentWeek;
+                                _schedule.currentWeek().clamp(1, _schedule.totalWeeks).toInt() <
+                                    _currentWeek;
                           }
                         });
                         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1208,8 +1143,7 @@ class _SchedulePageState extends State<SchedulePage> {
                     ),
                     if (_viewMode == _ScheduleViewMode.agenda) ...[
                       if (_schedule.isGraduate) _buildGraduateControls(theme),
-                      if (_schedule.error != null &&
-                          _schedule.courseTable != null)
+                      if (_schedule.error != null && _schedule.courseTable != null)
                         TextButton.icon(
                           icon: const Icon(TpIcons.info, size: TpTokens.iconS),
                           label: const Text('刷新失败，正在显示上次课表 · 查看原因'),
@@ -1230,15 +1164,12 @@ class _SchedulePageState extends State<SchedulePage> {
                                     context,
                                     colors,
                                     today,
-                                    todayWeek: isInTerm
-                                        ? actualCurrentWeek
-                                        : null,
+                                    todayWeek: isInTerm ? actualCurrentWeek : null,
                                     showToday: showToday,
                                   )
                                 : usesHorizontalWeekPaging()
-                                ? ScrollConfiguration(
-                                    behavior: ScrollConfiguration.of(context)
-                                        .copyWith(
+                                    ? ScrollConfiguration(
+                                        behavior: ScrollConfiguration.of(context).copyWith(
                                           dragDevices: {
                                             ...ScrollConfiguration.of(
                                               context,
@@ -1246,30 +1177,30 @@ class _SchedulePageState extends State<SchedulePage> {
                                             PointerDeviceKind.mouse,
                                           },
                                         ),
-                                    child: PageView.builder(
-                                      controller: _weekPageController,
-                                      itemCount: _schedule.totalWeeks,
-                                      onPageChanged: _onWeekPageChanged,
-                                      itemBuilder: (context, index) {
-                                        final week = index + 1;
-                                        return _buildScheduleWeek(
-                                          context,
-                                          theme,
-                                          today,
-                                          week,
-                                          _coursesForWeek(week),
-                                        );
-                                      },
-                                    ),
-                                  )
-                                : _buildScheduleWeek(
-                                    context,
-                                    theme,
-                                    today,
-                                    _currentWeek,
-                                    _courses,
-                                    animated: true,
-                                  ),
+                                        child: PageView.builder(
+                                          controller: _weekPageController,
+                                          itemCount: _schedule.totalWeeks,
+                                          onPageChanged: _onWeekPageChanged,
+                                          itemBuilder: (context, index) {
+                                            final week = index + 1;
+                                            return _buildScheduleWeek(
+                                              context,
+                                              theme,
+                                              today,
+                                              week,
+                                              _coursesForWeek(week),
+                                            );
+                                          },
+                                        ),
+                                      )
+                                    : _buildScheduleWeek(
+                                        context,
+                                        theme,
+                                        today,
+                                        _currentWeek,
+                                        _courses,
+                                        animated: true,
+                                      ),
                           ),
                           if (showToday)
                             PositionedDirectional(
@@ -1285,9 +1216,7 @@ class _SchedulePageState extends State<SchedulePage> {
                                   shape: const CircleBorder(),
                                   onPressed: _goToCurrentWeek,
                                   child: Icon(
-                                    todayIsAbove
-                                        ? TpIcons.expandLess
-                                        : TpIcons.expandMore,
+                                    todayIsAbove ? TpIcons.expandLess : TpIcons.expandMore,
                                   ),
                                 ),
                               ),
@@ -1311,24 +1240,18 @@ class _SchedulePageState extends State<SchedulePage> {
   }) {
     final todayStart = DateUtils.dateOnly(today);
     final visibleDays = _visibleDayIndices;
-    final upcomingExams =
-        _semesterExams.where((exam) => !exam.isExpiredAt(today)).toList()
-          ..sort((a, b) => a.due.compareTo(b.due));
-    final hasTimetable =
-        _schedule.semesterInfo != null || _schedule.courseTable != null;
+    final upcomingExams = _semesterExams.where((exam) => !exam.isExpiredAt(today)).toList()
+      ..sort((a, b) => a.due.compareTo(b.due));
+    final hasTimetable = _schedule.semesterInfo != null || _schedule.courseTable != null;
     final emptyState = emptyWeekStateOf(
       hasSemester: hasTimetable,
       hasError: _schedule.error != null,
     );
     final anchorWeek = _agendaAnchorWeek.clamp(1, _schedule.totalWeeks).toInt();
-    final weeks = hasTimetable
-        ? List.generate(_schedule.totalWeeks, (index) => index + 1)
-        : [anchorWeek];
-    final todayWeekStart = todayWeek == null
-        ? null
-        : _weekStartForWeek(todayWeek);
-    _agendaTodayWeek =
-        todayWeekStart != null &&
+    final weeks =
+        hasTimetable ? List.generate(_schedule.totalWeeks, (index) => index + 1) : [anchorWeek];
+    final todayWeekStart = todayWeek == null ? null : _weekStartForWeek(todayWeek);
+    _agendaTodayWeek = todayWeekStart != null &&
             weeks.contains(todayWeek) &&
             DateUtils.isSameDay(
               DateUtils.addDaysToDate(todayWeekStart, today.weekday - 1),
@@ -1352,8 +1275,7 @@ class _SchedulePageState extends State<SchedulePage> {
           TpTokens.space3,
           TpTokens.pageHorizontalPadding,
           last
-              ? bottomPadding +
-                    (showToday ? _returnToTodaySize + TpTokens.space2 : 0)
+              ? bottomPadding + (showToday ? _returnToTodaySize + TpTokens.space2 : 0)
               : TpTokens.space3,
         ),
         child: TpPageBody(
@@ -1385,16 +1307,14 @@ class _SchedulePageState extends State<SchedulePage> {
       final courses = week == _currentWeek ? _courses : _coursesForWeek(week);
       final dayCards = <int, Widget>{};
       for (final day in visibleDays) {
-        final dayCourses =
-            courses.where((course) => course.dayOfWeek == day).toList()
-              ..sort((a, b) => a.gridStart.compareTo(b.gridStart));
+        final dayCourses = courses.where((course) => course.dayOfWeek == day).toList()
+          ..sort((a, b) => a.gridStart.compareTo(b.gridStart));
         if (dayCourses.isEmpty) continue;
         dayCards[day] = _buildAgendaDay(weekStart, today, day, dayCourses);
       }
       final isTodayWeek = week == _agendaTodayWeek;
       final exams = <Widget>[
-        if (week == (_agendaTodayWeek ?? anchorWeek) &&
-            upcomingExams.isNotEmpty)
+        if (week == (_agendaTodayWeek ?? anchorWeek) && upcomingExams.isNotEmpty)
           TpCard(
             key: const ValueKey('schedule.upcoming-exams'),
             leadingIcon: TpIcons.graduation,
@@ -1417,47 +1337,56 @@ class _SchedulePageState extends State<SchedulePage> {
       ];
 
       slivers.add(
-        section(ValueKey(week), start, [
-          Semantics(
-            header: true,
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: TpTokens.space3),
-              child: Text('第 $week 周', style: TpTypography.cardTitle(colors)),
+        section(
+          ValueKey(week),
+          start,
+          [
+            Semantics(
+              header: true,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: TpTokens.space3),
+                child: Text('第 $week 周', style: TpTypography.cardTitle(colors)),
+              ),
             ),
-          ),
-          if (isTodayWeek)
-            for (final entry in dayCards.entries)
-              if (entry.key < today.weekday) entry.value,
-          if (!isTodayWeek) ...[
-            ...dayCards.values,
-            if (dayCards.isEmpty) _buildAgendaEmptyWeek(colors, emptyState),
-            ...exams,
+            if (isTodayWeek)
+              for (final entry in dayCards.entries)
+                if (entry.key < today.weekday) entry.value,
+            if (!isTodayWeek) ...[
+              ...dayCards.values,
+              if (dayCards.isEmpty) _buildAgendaEmptyWeek(colors, emptyState),
+              ...exams,
+            ],
           ],
-        ], last: !isTodayWeek && week == weeks.last,),
+          last: !isTodayWeek && week == weeks.last,
+        ),
       );
       if (isTodayWeek) {
         final remaining = dayCards.entries.where(
           (entry) => entry.key >= today.weekday,
         );
         slivers.add(
-          section(todaySection, _agendaTodayStart, [
-            ...remaining.map((entry) => entry.value),
-            if (remaining.isEmpty)
-              _buildAgendaEmptyWeek(
-                colors,
-                emptyState,
-                hasPastClasses: dayCards.isNotEmpty,
-              ),
-            ...exams,
-          ], last: week == weeks.last,),
+          section(
+            todaySection,
+            _agendaTodayStart,
+            [
+              ...remaining.map((entry) => entry.value),
+              if (remaining.isEmpty)
+                _buildAgendaEmptyWeek(
+                  colors,
+                  emptyState,
+                  hasPastClasses: dayCards.isNotEmpty,
+                ),
+              ...exams,
+            ],
+            last: week == weeks.last,
+          ),
         );
       }
     }
 
     final agenda = NotificationListener<ScrollNotification>(
       onNotification: (notification) {
-        if (notification.depth == 0 &&
-            notification is ScrollUpdateNotification) {
+        if (notification.depth == 0 && notification is ScrollUpdateNotification) {
           _scheduleAgendaWeekUpdate();
         }
         return false;
@@ -1468,20 +1397,19 @@ class _SchedulePageState extends State<SchedulePage> {
           return false;
         },
         child: CustomScrollView(
-          key: ValueKey((
-            _schedule.selectedSemesterId,
-            _schedule.termBegin,
-            anchorWeek,
-            anchorWeek == _agendaTodayWeek,
-          ),),
+          key: ValueKey(
+            (
+              _schedule.selectedSemesterId,
+              _schedule.termBegin,
+              anchorWeek,
+              anchorWeek == _agendaTodayWeek,
+            ),
+          ),
           primary: AdaptiveNavigationScaffold.coordinatesPrimaryScroll(),
-          controller: AdaptiveNavigationScaffold.coordinatesPrimaryScroll()
-              ? null
-              : _agendaController,
+          controller:
+              AdaptiveNavigationScaffold.coordinatesPrimaryScroll() ? null : _agendaController,
           physics: const AlwaysScrollableScrollPhysics(),
-          center: anchorWeek == _agendaTodayWeek
-              ? todaySection
-              : ValueKey(anchorWeek),
+          center: anchorWeek == _agendaTodayWeek ? todaySection : ValueKey(anchorWeek),
           slivers: slivers,
         ),
       ),
@@ -1499,9 +1427,7 @@ class _SchedulePageState extends State<SchedulePage> {
     return Builder(
       builder: (context) {
         final colors = context.tpColors;
-        final date = weekStart == null
-            ? null
-            : DateUtils.addDaysToDate(weekStart, day - 1);
+        final date = weekStart == null ? null : DateUtils.addDaysToDate(weekStart, day - 1);
         final label = '周${dayLabels[day - 1]}';
         return Padding(
           padding: const EdgeInsets.only(bottom: TpTokens.sectionGap),
@@ -1552,12 +1478,14 @@ class _SchedulePageState extends State<SchedulePage> {
                 color: colors.textMuted,
               ),
             const SizedBox(height: TpTokens.space3),
-            Text(switch (state) {
-              EmptyWeekState.loading => '正在获取课表…',
-              EmptyWeekState.failed => '课表加载失败，点击重试',
-              EmptyWeekState.noClasses =>
-                hasPastClasses ? '本周剩余时间没有课程' : '本周没有课程',
-            }, style: TpTypography.itemTitle(colors),),
+            Text(
+              switch (state) {
+                EmptyWeekState.loading => '正在获取课表…',
+                EmptyWeekState.failed => '课表加载失败，点击重试',
+                EmptyWeekState.noClasses => hasPastClasses ? '本周剩余时间没有课程' : '本周没有课程',
+              },
+              style: TpTypography.itemTitle(colors),
+            ),
             if (state == EmptyWeekState.failed) ...[
               const SizedBox(height: TpTokens.space3),
               TextButton.icon(
@@ -1581,8 +1509,7 @@ class _SchedulePageState extends State<SchedulePage> {
     final subtitleParts = <String>[
       '${course.startTime}–${course.endTime}',
       if (course.location.isNotEmpty) course.location,
-      if (course.teachers != null && course.teachers!.isNotEmpty)
-        course.teachers!,
+      if (course.teachers != null && course.teachers!.isNotEmpty) course.teachers!,
     ];
 
     final Widget trailing;
@@ -1640,9 +1567,7 @@ class _SchedulePageState extends State<SchedulePage> {
       onTap: () => unawaited(openDeadlineDetails(context, exam)),
       trailing: TpBadge(
         label: inProgress ? '考试中' : (daysLeft <= 0 ? '今天' : '$daysLeft 天后'),
-        tone: (inProgress || daysLeft <= 3)
-            ? TpBadgeTone.danger
-            : TpBadgeTone.warning,
+        tone: (inProgress || daysLeft <= 3) ? TpBadgeTone.danger : TpBadgeTone.warning,
       ),
     );
   }
@@ -1675,8 +1600,7 @@ class _SchedulePageState extends State<SchedulePage> {
                 Text(
                   switch (state) {
                     EmptyWeekState.loading => '正在获取课表…',
-                    EmptyWeekState.failed =>
-                      isDesktop() ? '课表加载失败，点击右上角刷新重试' : '课表加载失败，下拉刷新重试',
+                    EmptyWeekState.failed => isDesktop() ? '课表加载失败，点击右上角刷新重试' : '课表加载失败，下拉刷新重试',
                     EmptyWeekState.noClasses => '本周没有课程',
                   },
                   style: theme.textTheme.bodyLarge?.copyWith(
@@ -1708,9 +1632,7 @@ class _SchedulePageState extends State<SchedulePage> {
                         label: const Text('重试'),
                       ),
                       TextButton.icon(
-                        onPressed: _schedule.loading
-                            ? null
-                            : _showScheduleSource,
+                        onPressed: _schedule.loading ? null : _showScheduleSource,
                         icon: const Icon(TpIcons.graduation),
                         label: const Text('课表来源'),
                       ),
@@ -1734,18 +1656,15 @@ class _SchedulePageState extends State<SchedulePage> {
     bool animated = false,
   }) {
     final visibleDays = _visibleDayIndices;
-    final visibleCourses = courses
-        .where((course) => visibleDays.contains(course.dayOfWeek))
-        .toList();
+    final visibleCourses =
+        courses.where((course) => visibleDays.contains(course.dayOfWeek)).toList();
 
     final content = visibleCourses.isEmpty
         ? _buildEmptyWeek(theme, week)
         : _TimetableGrid(
             key: ValueKey<int>(week),
             courses: courses,
-            periods: _periods
-                .take(timetableRowCount(courses, _periods.length))
-                .toList(),
+            periods: _periods.take(timetableRowCount(courses, _periods.length)).toList(),
             weekStart: _weekStartForWeek(week),
             today: today,
             visibleDays: visibleDays,
@@ -1758,18 +1677,14 @@ class _SchedulePageState extends State<SchedulePage> {
         // grid together, while the graduate controls remain fixed above it.
         final count = visibleDays.length;
         final minWidth = _kDayLabelWidth + 1 + _kMinDayColumnWidth * count;
-        final totalWidth = constraints.maxWidth > minWidth
-            ? constraints.maxWidth
-            : minWidth;
+        final totalWidth = constraints.maxWidth > minWidth ? constraints.maxWidth : minWidth;
         final columnWidth = (totalWidth - _kDayLabelWidth - 1) / count;
         final todayIndex = visibleDays.indexOf(today.weekday);
         final viewport = constraints.maxWidth;
         var initialOffset = 0.0;
         if (totalWidth > viewport && todayIndex >= 0) {
           final center = _kDayLabelWidth + 1 + columnWidth * (todayIndex + 0.5);
-          initialOffset = (center - viewport / 2)
-              .clamp(0.0, totalWidth - viewport)
-              .toDouble();
+          initialOffset = (center - viewport / 2).clamp(0.0, totalWidth - viewport).toDouble();
         }
 
         return Column(
@@ -1777,7 +1692,7 @@ class _SchedulePageState extends State<SchedulePage> {
             if (_schedule.isGraduate) _buildGraduateControls(theme),
             if (_schedule.error != null && visibleCourses.isNotEmpty)
               TextButton.icon(
-                icon: const Icon(Icons.info_outline, size: 18),
+                icon: const Icon(TpIcons.info, size: 18),
                 label: const Text('刷新失败，正在显示上次课表 · 查看原因'),
                 onPressed: _showScheduleError,
               ),
@@ -1819,9 +1734,7 @@ class _SchedulePageState extends State<SchedulePage> {
 
   Widget _buildGraduateControls(ThemeData theme) {
     final schemes = _schedule.graduateSchemes;
-    final extraCount =
-        _schedule.graduateUnarranged.length +
-        _schedule.graduateCancelled.length;
+    final extraCount = _schedule.graduateUnarranged.length + _schedule.graduateCancelled.length;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       child: Wrap(
@@ -1829,16 +1742,14 @@ class _SchedulePageState extends State<SchedulePage> {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           Text('研究生课表', style: theme.textTheme.labelLarge),
-          if (_schedule.identityWarning != null)
-            Text(_schedule.identityWarning!),
+          if (_schedule.identityWarning != null) Text(_schedule.identityWarning!),
           if (schemes.length > 1)
             AdaptiveSelect(
               width: 240,
               value: _schedule.graduateScheme,
               placeholder: '选择培养方案',
               options: [
-                for (final e in schemes.entries)
-                  AdaptiveSelectOption(value: e.key, label: e.value),
+                for (final e in schemes.entries) AdaptiveSelectOption(value: e.key, label: e.value),
               ],
               onChanged: (value) async {
                 try {
@@ -1906,14 +1817,14 @@ class _SchedulePageState extends State<SchedulePage> {
   }
 
   Future<void> _showScheduleError() => showAdaptiveAlertDialog<void>(
-    context: context,
-    title: '课表刷新失败',
-    message: (_schedule.error ?? '').replaceFirst(
-      RegExp(r'^(?:FormatException|Exception):\s*'),
-      '',
-    ),
-    actions: const [AdaptiveAlertAction<void>(label: '关闭', isDefault: true)],
-  );
+        context: context,
+        title: '课表刷新失败',
+        message: (_schedule.error ?? '').replaceFirst(
+          RegExp(r'^(?:FormatException|Exception):\s*'),
+          '',
+        ),
+        actions: const [AdaptiveAlertAction<void>(label: '关闭', isDefault: true)],
+      );
 
   Future<void> _showGraduateExtraCourses() async {
     await showDialog<void>(
@@ -1941,10 +1852,10 @@ class _SchedulePageState extends State<SchedulePage> {
                       title: Text('${course['KCMC'] ?? ''}'),
                       subtitle: Text(
                         [
-                              course['BJMC'],
-                              course['RKJS'] ?? course['JSXM'],
-                              course['PKSJDDMS'] ?? course['PKSJDD'],
-                            ]
+                          course['BJMC'],
+                          course['RKJS'] ?? course['JSXM'],
+                          course['PKSJDDMS'] ?? course['PKSJDD'],
+                        ]
                             .whereType<Object>()
                             .map((v) => '$v'.replaceAll(RegExp(r'<[^>]*>'), ''))
                             .where((v) => v.isNotEmpty)
@@ -1989,7 +1900,7 @@ class _SchedulePageState extends State<SchedulePage> {
             mainAxisSize: MainAxisSize.min,
             children: [
               ListTile(
-                leading: const Icon(Icons.share_outlined),
+                leading: const Icon(TpIcons.share),
                 title: const Text('分享课表文件（ICS）'),
                 subtitle: const Text('在分享面板里选择小爱同学或其他课程表应用'),
                 onTap: () {
@@ -1998,7 +1909,7 @@ class _SchedulePageState extends State<SchedulePage> {
                 },
               ),
               ListTile(
-                leading: const Icon(Icons.copy_all_outlined),
+                leading: const Icon(TpIcons.copy),
                 title: const Text('复制课程表文本'),
                 subtitle: const Text('粘贴到小爱同学课程表的手动导入'),
                 onTap: () {
@@ -2060,8 +1971,7 @@ class _SchedulePageState extends State<SchedulePage> {
 
   String _scheduleTextForXiaoai() {
     const labels = ['一', '二', '三', '四', '五', '六', '日'];
-    final courses = [..._coursesForWeek(_currentWeek)]
-      ..sort((a, b) {
+    final courses = [..._coursesForWeek(_currentWeek)]..sort((a, b) {
         final byDay = a.dayOfWeek.compareTo(b.dayOfWeek);
         return byDay != 0 ? byDay : a.startTime.compareTo(b.startTime);
       });
@@ -2231,8 +2141,7 @@ class _SchedulePageState extends State<SchedulePage> {
                   ),
                   const Divider(height: 1),
                   _DesktopSemesterSelectButton(
-                    hasSemesters:
-                        _schedule.semesterInfo?.semesters.isNotEmpty ?? false,
+                    hasSemesters: _schedule.semesterInfo?.semesters.isNotEmpty ?? false,
                     onTap: () {
                       close();
                       _showDesktopSemesterWheelPopover();
@@ -2321,8 +2230,7 @@ class _ScheduleViewBar extends StatefulWidget {
   State<_ScheduleViewBar> createState() => _ScheduleViewBarState();
 }
 
-class _ScheduleViewBarState extends State<_ScheduleViewBar>
-    with SingleTickerProviderStateMixin {
+class _ScheduleViewBarState extends State<_ScheduleViewBar> with SingleTickerProviderStateMixin {
   late final AnimationController _thumbT = AnimationController.unbounded(
     vsync: this,
     value: widget.viewMode == _ScheduleViewMode.week ? 0.0 : 1.0,
@@ -2333,8 +2241,7 @@ class _ScheduleViewBarState extends State<_ScheduleViewBar>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.viewMode != widget.viewMode) {
       final target = widget.viewMode == _ScheduleViewMode.week ? 0.0 : 1.0;
-      final reduceMotion =
-          MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+      final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
       if (reduceMotion) {
         _thumbT.value = target;
       } else {
@@ -2363,9 +2270,7 @@ class _ScheduleViewBarState extends State<_ScheduleViewBar>
   Widget build(BuildContext context) {
     final colors = context.tpColors;
     final trackColor = colors.isDark ? colors.canvas : colors.surfaceSubtle;
-    final selectedBg = colors.isDark
-        ? colors.opaqueBrandContainer
-        : colors.surface;
+    final selectedBg = colors.isDark ? colors.opaqueBrandContainer : colors.surface;
     final selectedBorder = colors.brand.withValues(
       alpha: colors.isDark ? 0.35 : 0.18,
     );
@@ -2483,13 +2388,12 @@ class _SegmentPill extends StatelessWidget {
             child: AnimatedDefaultTextStyle(
               duration: appAnimationDuration(context, TgMotion.fast),
               curve: TgMotion.easeOutQuint,
-              style:
-                  TpTypography.badge(
-                    selected ? colors.brandInk : colors.textMuted,
-                  ).copyWith(
-                    fontSize: 13,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                  ),
+              style: TpTypography.badge(
+                selected ? colors.brandInk : colors.textMuted,
+              ).copyWith(
+                fontSize: 13,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              ),
               child: Text(label, textAlign: TextAlign.center),
             ),
           ),
@@ -2733,9 +2637,8 @@ class _DayHeaderCell extends StatelessWidget {
               key: ValueKey<String>('${date.year}-${date.month}-${date.day}'),
               width: 28,
               height: 28,
-              decoration: isToday
-                  ? BoxDecoration(color: colors.brand, shape: BoxShape.circle)
-                  : null,
+              decoration:
+                  isToday ? BoxDecoration(color: colors.brand, shape: BoxShape.circle) : null,
               alignment: Alignment.center,
               child: Text(
                 '${date.day}',
@@ -2797,9 +2700,7 @@ class _TimetableGrid extends StatelessWidget {
               Expanded(
                 child: _DayColumn(
                   dayOfWeek: visibleDays[i],
-                  courses: courses
-                      .where((c) => c.dayOfWeek == visibleDays[i])
-                      .toList(),
+                  courses: courses.where((c) => c.dayOfWeek == visibleDays[i]).toList(),
                   periods: periods,
                   isToday: DateUtils.isSameDay(
                     weekStart?.add(Duration(days: visibleDays[i] - 1)),
@@ -2955,8 +2856,7 @@ class _DayColumn extends StatelessWidget {
                   ),
               ],
             ),
-            for (final placed in placements)
-              _positionedCourse(placed, columnWidth),
+            for (final placed in placements) _positionedCourse(placed, columnWidth),
           ],
         );
       },
@@ -2967,32 +2867,28 @@ class _DayColumn extends StatelessWidget {
     List<Course> courses,
   ) {
     if (courses.isEmpty) return const [];
-    final entries =
-        <({Course course, double top, double height, double bottom})>[
-          for (final course in courses)
-            () {
-              final exactHeight =
-                  (course.gridEnd - course.gridStart) * _kPeriodHeight - 4;
-              final minimumHeight = course.usesCustomTime ? 36.0 : 12.0;
-              final height = exactHeight < minimumHeight
-                  ? minimumHeight
-                  : exactHeight;
-              final top = course.gridStart * _kPeriodHeight + 2;
-              return (
-                course: course,
-                top: top,
-                height: height,
-                bottom: top + height,
-              );
-            }(),
-        ]..sort((a, b) {
-          final byTop = a.top.compareTo(b.top);
-          if (byTop != 0) return byTop;
-          if (a.course.isGhost != b.course.isGhost) {
-            return a.course.isGhost ? 1 : -1;
-          }
-          return b.height.compareTo(a.height);
-        });
+    final entries = <({Course course, double top, double height, double bottom})>[
+      for (final course in courses)
+        () {
+          final exactHeight = (course.gridEnd - course.gridStart) * _kPeriodHeight - 4;
+          final minimumHeight = course.usesCustomTime ? 36.0 : 12.0;
+          final height = exactHeight < minimumHeight ? minimumHeight : exactHeight;
+          final top = course.gridStart * _kPeriodHeight + 2;
+          return (
+            course: course,
+            top: top,
+            height: height,
+            bottom: top + height,
+          );
+        }(),
+    ]..sort((a, b) {
+        final byTop = a.top.compareTo(b.top);
+        if (byTop != 0) return byTop;
+        if (a.course.isGhost != b.course.isGhost) {
+          return a.course.isGhost ? 1 : -1;
+        }
+        return b.height.compareTo(a.height);
+      });
 
     final placed = <_PlacedDayCourse>[];
     var i = 0;
@@ -3152,9 +3048,7 @@ class _CourseBlock extends StatelessWidget {
                       context,
                     ).scheduleService.gridTitle(course),
                     color: textColor,
-                    time: course.usesCustomTime
-                        ? '${course.startTime}–${course.endTime}'
-                        : null,
+                    time: course.usesCustomTime ? '${course.startTime}–${course.endTime}' : null,
                     teachers: course.teachers,
                     location: course.location,
                   ),
@@ -3324,9 +3218,7 @@ void _showCourseDetailSheet(
       trimResult: true,
       allowEmpty: true,
     );
-    if (title == null ||
-        !context.mounted ||
-        revision != schedule.campusAccountRevision) {
+    if (title == null || !context.mounted || revision != schedule.campusAccountRevision) {
       return;
     }
     try {

@@ -84,7 +84,11 @@ class _GlanceGateState extends State<GlanceGate> with WidgetsBindingObserver {
     if (service == null || settings == null) return widget.child;
 
     return ListenableBuilder(
-      listenable: Listenable.merge([service, settings, if (services.telemetry != null) services.telemetry!]),
+      listenable: Listenable.merge([
+        service,
+        settings,
+        if (services.telemetry != null) services.telemetry!,
+      ]),
       builder: (context, _) {
         final size = MediaQuery.sizeOf(context);
         final surface = classifyGlanceSurface(

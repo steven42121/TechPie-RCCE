@@ -31,8 +31,7 @@ import 'package:techpie/utils/user_display_name.dart';
 import 'package:techpie/widgets/adaptive_feedback.dart';
 
 String _encodeJwt(Map<String, Object?> payload) {
-  String b64(Object value) =>
-      base64Url.encode(utf8.encode(jsonEncode(value))).replaceAll('=', '');
+  String b64(Object value) => base64Url.encode(utf8.encode(jsonEncode(value))).replaceAll('=', '');
   return '${b64(const {'alg': 'HS256', 'typ': 'JWT'})}.${b64(payload)}.sig';
 }
 
@@ -104,8 +103,7 @@ Future<Widget> _wrapWithServices({
   final themeService = ThemeService(storage);
   final schedule = ScheduleService(storage, httpClient, auth, tpAuth);
   await schedule.loadCachedData();
-  final assignments = AssignmentService(storage, httpClient, auth, tpAuth, schedule)
-    ..loadCached();
+  final assignments = AssignmentService(storage, httpClient, auth, tpAuth, schedule)..loadCached();
   return ServiceProvider(
     authService: auth,
     debugLogger: logger,
@@ -201,7 +199,8 @@ void main() {
   });
 
   group('AuthService Casdoor JWT displayName extraction', () {
-    test('geekpieLogin and tryRenewSession upgrade username-only session name from JWT displayName', () async {
+    test('geekpieLogin and tryRenewSession upgrade username-only session name from JWT displayName',
+        () async {
       SharedPreferences.setMockInitialValues({});
       FlutterSecureStorage.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
@@ -259,8 +258,7 @@ void main() {
           schoolName: '上海科技大学',
           createdAt: DateTime(2026, 1, 1),
           geekpieToken: 'stale-token',
-          geekpieExpiresAt:
-              DateTime.now().subtract(const Duration(days: 1)).toIso8601String(),
+          geekpieExpiresAt: DateTime.now().subtract(const Duration(days: 1)).toIso8601String(),
           geekpieRefreshToken: 'rt-1',
         ),
       );
@@ -279,7 +277,8 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    SharedPreferences.setMockInitialValues({'privacy_accepted_v1': true});
+    SharedPreferences.setMockInitialValues(
+        {'privacy_accepted_v1': true, 'mask_personal_info': false},);
     FlutterSecureStorage.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     final storage = StorageService(prefs);

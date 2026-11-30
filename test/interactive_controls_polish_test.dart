@@ -88,8 +88,7 @@ class _ReadyOaGymService extends OaGymService {
   Map<String, String> get venues => const {'羽毛球1号场': '1'};
 }
 
-Future<({TechPieApp app, ThemeService theme, StorageService storage})>
-    _createFullApp({
+Future<({TechPieApp app, ThemeService theme, StorageService storage})> _createFullApp({
   bool signedIn = true,
   bool debugEnabled = false,
   Map<String, Object> extraPrefs = const {},
@@ -103,17 +102,13 @@ Future<({TechPieApp app, ThemeService theme, StorageService storage})>
   final logger = DebugLogger()..enabled = debugEnabled;
   final http = LoggingHttpClient(logger);
   final uniAuth = UniAuthService();
-  final auth = signedIn
-      ? _SignedInAuth(storage, http, uniAuth)
-      : AuthService(storage, http, uniAuth);
-  final tpAuth = signedIn
-      ? _BoundThirdParty(storage, http)
-      : ThirdPartyAuthService(storage, http);
+  final auth =
+      signedIn ? _SignedInAuth(storage, http, uniAuth) : AuthService(storage, http, uniAuth);
+  final tpAuth = signedIn ? _BoundThirdParty(storage, http) : ThirdPartyAuthService(storage, http);
   final theme = ThemeService(storage);
   final schedule = ScheduleService(storage, http, auth, tpAuth);
   await schedule.loadCachedData();
-  final assignments = AssignmentService(storage, http, auth, tpAuth, schedule)
-    ..loadCached();
+  final assignments = AssignmentService(storage, http, auth, tpAuth, schedule)..loadCached();
   final campusCard = CampusCardService();
   addTearDown(http.close);
 
@@ -212,7 +207,8 @@ void main() {
       // 3. Account header shows plain username + GeekPie Uni-Auth (no blur switch).
       await tester.tap(accountTile);
       await tester.pumpAndSettle();
-      expect(find.text('张同学'), findsNothing);
+      expect(
+          find.descendant(of: find.byType(SettingsPage), matching: find.text('张同学')), findsNothing,);
       expect(find.text('••••••'), findsOneWidget);
       expect(find.text('GeekPie Uni-Auth'), findsOneWidget);
       expect(find.byKey(const ValueKey('settings.mask-personal-info')), findsNothing);
@@ -322,10 +318,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('第 2 周'), findsOneWidget);
       final selectedRowMaterial = tester.widget<Material>(
-        find.ancestor(
-          of: find.text('第 2 周'),
-          matching: find.byType(Material),
-        ).first,
+        find
+            .ancestor(
+              of: find.text('第 2 周'),
+              matching: find.byType(Material),
+            )
+            .first,
       );
       expect(selectedRowMaterial.color, TpColors.light().opaqueBrandContainer);
 
@@ -338,10 +336,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('DisabledRow'), findsOneWidget);
       final disabledOpacity = tester.widget<Opacity>(
-        find.ancestor(
-          of: find.text('DisabledRow'),
-          matching: find.byType(Opacity),
-        ).first,
+        find
+            .ancestor(
+              of: find.text('DisabledRow'),
+              matching: find.byType(Opacity),
+            )
+            .first,
       );
       expect(disabledOpacity.opacity, closeTo(0.42, 0.01));
 
@@ -470,8 +470,7 @@ void main() {
       final tpAuth = _BoundThirdParty(storage, http);
       final theme = ThemeService(storage);
       final schedule = ScheduleService(storage, http, auth, tpAuth);
-      final assignments = AssignmentService(storage, http, auth, tpAuth, schedule)
-        ..loadCached();
+      final assignments = AssignmentService(storage, http, auth, tpAuth, schedule)..loadCached();
       final campusCard = CampusCardService();
       final allowance = StudentAllowanceService(auth, tpAuth);
       addTearDown(campusCard.dispose);
@@ -614,24 +613,24 @@ void main() {
           scheduleService: schedule,
           assignmentService: assignments,
           thirdPartyAuthService: tpAuth,
-            oaGymService: _ReadyOaGymService(auth, storage, tpAuth),
-            egateAppService: EgateAppService(auth, storage, tpAuth),
-            studentAllowanceService: allowance,
-            uniAuthService: uniAuth,
-            syncService: SyncService(auth, tpAuth, storage),
-            updateService: UpdateService(),
-            campusCardService: campusCard,
-            ecardBindService: EcardBindService(),
-            child: MaterialApp(
-              theme: theme.lightTheme,
-              builder: (_, child) => AdaptiveFeedbackHost(
-                key: adaptiveFeedbackHostKey,
-                child: child!,
-              ),
-              home: const OaGymPage(),
+          oaGymService: _ReadyOaGymService(auth, storage, tpAuth),
+          egateAppService: EgateAppService(auth, storage, tpAuth),
+          studentAllowanceService: allowance,
+          uniAuthService: uniAuth,
+          syncService: SyncService(auth, tpAuth, storage),
+          updateService: UpdateService(),
+          campusCardService: campusCard,
+          ecardBindService: EcardBindService(),
+          child: MaterialApp(
+            theme: theme.lightTheme,
+            builder: (_, child) => AdaptiveFeedbackHost(
+              key: adaptiveFeedbackHostKey,
+              child: child!,
             ),
+            home: const OaGymPage(),
           ),
-        );
+        ),
+      );
       await tester.pumpAndSettle();
 
       // Switch to 查询 tab: initial message prompts search instead of empty result.

@@ -18,8 +18,10 @@ import 'package:techpie/models/course_table.dart';
 import 'package:techpie/models/user_session.dart';
 import 'package:techpie/pages/assignments_page.dart';
 import 'package:techpie/pages/home_page.dart';
+import 'package:techpie/pages/huawei_watch_page.dart';
 import 'package:techpie/pages/schedule_page.dart';
 import 'package:techpie/pages/settings_page.dart';
+import 'package:techpie/pages/wearables_page.dart';
 import 'package:techpie/services/assignment_service.dart';
 import 'package:techpie/services/auth_service.dart';
 import 'package:techpie/services/campus_card_service.dart';
@@ -649,7 +651,7 @@ void main() {
   );
 
   testWidgets(
-    'Android SettingsPage hides in-app proxy and shows RCCE wearables under 设备与提醒',
+    'Android settings have one wearable hub and keep the Huawei route reachable',
     variant: TargetPlatformVariant.only(TargetPlatform.android),
     (tester) async {
       tester.view.physicalSize = const Size(412, 915);
@@ -668,7 +670,16 @@ void main() {
       expect(find.text('网络'), findsNothing);
       expect(find.byKey(const ValueKey('settings.app-proxy-address')), findsNothing);
       expect(find.text('设备与提醒'), findsOneWidget);
-      expect(find.text('穿戴设备'), findsOneWidget);
+      expect(find.byKey(const ValueKey('settings.wearables')), findsOneWidget);
+      expect(find.text('Huawei Watch'), findsNothing);
+      expect(find.text('Apple Watch'), findsNothing);
+      await tester.ensureVisible(find.byKey(const ValueKey('settings.wearables')));
+      await tester.tap(find.byKey(const ValueKey('settings.wearables')));
+      await tester.pumpAndSettle();
+      expect(find.byType(WearablesPage), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('wearables.huawei')));
+      await tester.pumpAndSettle();
+      expect(find.byType(HuaweiWatchPage), findsOneWidget);
     },
   );
 

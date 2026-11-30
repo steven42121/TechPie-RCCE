@@ -166,11 +166,8 @@ class _SettingsBodyState extends State<_SettingsBody> {
       setState(() {
         // A stamped build shows its stamp alone; the numeric versionCode
         // behind it is packaging detail, not something a user compares.
-        _appVersion =
-            BuildStamp.tryParse(info.version)?.text ??
-            (info.buildNumber.isNotEmpty
-                ? '${info.version}+${info.buildNumber}'
-                : info.version);
+        _appVersion = BuildStamp.tryParse(info.version)?.text ??
+            (info.buildNumber.isNotEmpty ? '${info.version}+${info.buildNumber}' : info.version);
       });
     } catch (error) {
       // Never let the tile's failure take the page down, but do say why.
@@ -237,8 +234,7 @@ class _SettingsBodyState extends State<_SettingsBody> {
       extendBodyBehindAppBar: AdaptiveNavigationScaffold.extendsBodyBehindAppBar(),
       clipBodyBelowAppBar: true,
       appBar: AdaptiveNavigationScaffold.adaptiveBar(
-        ios: () =>
-            const IosNativeNavigationBar(title: '我的', largeTitleMode: true),
+        ios: () => const IosNativeNavigationBar(title: '我的', largeTitleMode: true),
         material: () => const BlurredAppBar(title: Text('我的')),
       ),
       body: ColoredBox(
@@ -262,10 +258,8 @@ class _SettingsBodyState extends State<_SettingsBody> {
             final island = sp.islandService;
             final spending = sp.spendingAlertService;
             final classReminders = sp.classReminderService;
-            final hasClassReminders =
-                classReminders != null && classReminders.supported;
-            final hasDeadlineWidgets =
-                !kIsWeb &&
+            final hasClassReminders = classReminders != null && classReminders.supported;
+            final hasDeadlineWidgets = !kIsWeb &&
                 (defaultTargetPlatform == TargetPlatform.linux ||
                     defaultTargetPlatform == TargetPlatform.iOS ||
                     defaultTargetPlatform == TargetPlatform.macOS) &&
@@ -277,191 +271,184 @@ class _SettingsBodyState extends State<_SettingsBody> {
             final deviceEntries = <Widget Function(bool showDivider)>[
               if (keepAlive != null && isAndroid())
                 (showDivider) => TpListRow(
-                  icon: Icons.notifications_active_outlined,
-                  title: '后台保活',
-                  subtitle: '使用前台服务保持课程与截止日期通知',
-                  showDivider: showDivider,
-                  trailing: AdaptiveSwitch(
-                    value: storage.keepAliveEnabled,
-                    onChanged: (value) => unawaited(
-                      keepAlive.setEnabled(value).then((_) {
-                        if (mounted) setState(() {});
-                      }),
+                      icon: TpIcons.bellRing,
+                      title: '后台保活',
+                      subtitle: '使用前台服务保持课程与截止日期通知',
+                      showDivider: showDivider,
+                      trailing: AdaptiveSwitch(
+                        value: storage.keepAliveEnabled,
+                        onChanged: (value) => unawaited(
+                          keepAlive.setEnabled(value).then((_) {
+                            if (mounted) setState(() {});
+                          }),
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-              if (sp.glanceSettings != null &&
-                  (sp.screenFormFactorService?.supported ?? false))
+              if (sp.glanceSettings != null && (sp.screenFormFactorService?.supported ?? false))
                 (showDivider) => TpListRow(
-                  icon: Icons.screenshot_monitor_outlined,
-                  title: '背屏与小屏',
-                  showDivider: showDivider,
-                  showChevron: true,
-                  onTap: () => unawaited(
-                    pushAdaptivePage<void>(
-                      context,
-                      builder: (_) => const GlanceSettingsPage(),
+                      icon: TpIcons.smartphone,
+                      title: '背屏与小屏',
+                      showDivider: showDivider,
+                      showChevron: true,
+                      onTap: () => unawaited(
+                        pushAdaptivePage<void>(
+                          context,
+                          builder: (_) => const GlanceSettingsPage(),
+                        ),
+                      ),
                     ),
-                  ),
-                ),
               if (WearablesPage.isSupported)
                 (showDivider) => TpListRow(
-                  icon: TpIcons.watch,
-                  iconColor: colors.textSecondary,
-                  key: const ValueKey('settings.wearables'),
-                  title: '穿戴设备',
-                  subtitle: isAndroid() ? '小米穿戴与 Huawei Watch' : 'Apple Watch',
-                  showChevron: true,
-                  showDivider: showDivider,
-                  onTap: () => unawaited(
-                    pushAdaptivePage<void>(
-                      context,
-                      builder: (_) => const WearablesPage(),
+                      icon: TpIcons.watch,
+                      iconColor: colors.textSecondary,
+                      key: const ValueKey('settings.wearables'),
+                      title: '穿戴设备',
+                      subtitle: isAndroid() ? '小米穿戴与 Huawei Watch' : 'Apple Watch',
+                      showChevron: true,
+                      showDivider: showDivider,
+                      onTap: () => unawaited(
+                        pushAdaptivePage<void>(
+                          context,
+                          builder: (_) => const WearablesPage(),
+                        ),
+                      ),
                     ),
-                  ),
-                ),
               if (hasDeadlineWidgets)
                 (showDivider) => TpListRow(
-                  key: const ValueKey('settings.deadline-widgets'),
-                  icon: TpIcons.activities,
-                  iconColor: colors.textSecondary,
-                  title: '桌面小组件',
-                  subtitle: '与桌面共享截止日期标题与时间；TechPie 关闭时展示本地缓存',
-                  showDivider: showDivider,
-                  trailing: AdaptiveSwitch(
-                    value: storage.deadlineWidgetsEnabled,
-                    onChanged: (value) => unawaited(
-                      _setDeadlineWidgetsEnabled(
-                        storage,
-                        sp.deadlineWidgetService!,
-                        value,
+                      key: const ValueKey('settings.deadline-widgets'),
+                      icon: TpIcons.activities,
+                      iconColor: colors.textSecondary,
+                      title: '桌面小组件',
+                      subtitle: '与桌面共享截止日期标题与时间；TechPie 关闭时展示本地缓存',
+                      showDivider: showDivider,
+                      trailing: AdaptiveSwitch(
+                        value: storage.deadlineWidgetsEnabled,
+                        onChanged: (value) => unawaited(
+                          _setDeadlineWidgetsEnabled(
+                            storage,
+                            sp.deadlineWidgetService!,
+                            value,
+                          ),
+                        ),
+                      ),
+                      onTap: () => unawaited(
+                        _setDeadlineWidgetsEnabled(
+                          storage,
+                          sp.deadlineWidgetService!,
+                          !storage.deadlineWidgetsEnabled,
+                        ),
                       ),
                     ),
-                  ),
-                  onTap: () => unawaited(
-                    _setDeadlineWidgetsEnabled(
-                      storage,
-                      sp.deadlineWidgetService!,
-                      !storage.deadlineWidgetsEnabled,
-                    ),
-                  ),
-                ),
               if (hasIsland)
                 (showDivider) => TpListRow(
-                  key: const ValueKey('settings.island'),
-                  icon: TpIcons.bellRing,
-                  iconColor: colors.textSecondary,
-                  title: '课程与截止日期通知',
-                  subtitle: _islandSubtitle,
-                  showDivider: showDivider,
-                  trailing: AdaptiveSwitch(
-                    value: storage.islandEnabled,
-                    onChanged: (value) =>
-                        unawaited(_setIslandEnabled(island, value)),
-                  ),
-                  onTap: () => unawaited(
-                    _setIslandEnabled(island, !storage.islandEnabled),
-                  ),
-                ),
-              if (hasClassReminders)
-                (showDivider) => TpListRow(
-                  key: const ValueKey('settings.class-reminders'),
-                  icon: TpIcons.clock,
-                  iconColor: colors.textSecondary,
-                  title: '课前与考前提醒',
-                  subtitle: '在上课和考试开始前发送本地通知（含教室与考场信息）',
-                  showDivider: showDivider,
-                  trailing: AdaptiveSwitch(
-                    value: classReminders.enabled,
-                    onChanged: (value) =>
-                        unawaited(classReminders.setEnabled(value)),
-                  ),
-                  onTap: () => unawaited(
-                    classReminders.setEnabled(!classReminders.enabled),
-                  ),
-                ),
-              if (hasClassReminders && classReminders.enabled)
-                (showDivider) => TpListRow(
-                  key: const ValueKey('settings.class-reminder-lead'),
-                  icon: TpIcons.sliders,
-                  iconColor: colors.textSecondary,
-                  title: '提前提醒时间',
-                  showDivider: showDivider,
-                  trailing: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 132),
-                    child: AdaptiveSelect(
-                      accessibilityLabel: '提前提醒时间',
-                      value: '${classReminders.leadMinutes}',
-                      useIosNativeMenu: true,
-                      width: 124,
-                      options: [
-                        for (final m
-                            in ClassReminderService.supportedLeadMinutes)
-                          AdaptiveSelectOption(value: '$m', label: '提前 $m 分钟'),
-                      ],
-                      onChanged: (value) => unawaited(
-                        classReminders.setLeadMinutes(int.parse(value)),
+                      key: const ValueKey('settings.island'),
+                      icon: TpIcons.bellRing,
+                      iconColor: colors.textSecondary,
+                      title: '课程与截止日期通知',
+                      subtitle: _islandSubtitle,
+                      showDivider: showDivider,
+                      trailing: AdaptiveSwitch(
+                        value: storage.islandEnabled,
+                        onChanged: (value) => unawaited(_setIslandEnabled(island, value)),
+                      ),
+                      onTap: () => unawaited(
+                        _setIslandEnabled(island, !storage.islandEnabled),
                       ),
                     ),
-                  ),
-                ),
+              if (hasClassReminders)
+                (showDivider) => TpListRow(
+                      key: const ValueKey('settings.class-reminders'),
+                      icon: TpIcons.clock,
+                      iconColor: colors.textSecondary,
+                      title: '课前与考前提醒',
+                      subtitle: '在上课和考试开始前发送本地通知（含教室与考场信息）',
+                      showDivider: showDivider,
+                      trailing: AdaptiveSwitch(
+                        value: classReminders.enabled,
+                        onChanged: (value) => unawaited(classReminders.setEnabled(value)),
+                      ),
+                      onTap: () => unawaited(
+                        classReminders.setEnabled(!classReminders.enabled),
+                      ),
+                    ),
+              if (hasClassReminders && classReminders.enabled)
+                (showDivider) => TpListRow(
+                      key: const ValueKey('settings.class-reminder-lead'),
+                      icon: TpIcons.sliders,
+                      iconColor: colors.textSecondary,
+                      title: '提前提醒时间',
+                      showDivider: showDivider,
+                      trailing: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 132),
+                        child: AdaptiveSelect(
+                          accessibilityLabel: '提前提醒时间',
+                          value: '${classReminders.leadMinutes}',
+                          useIosNativeMenu: true,
+                          width: 124,
+                          options: [
+                            for (final m in ClassReminderService.supportedLeadMinutes)
+                              AdaptiveSelectOption(value: '$m', label: '提前 $m 分钟'),
+                          ],
+                          onChanged: (value) => unawaited(
+                            classReminders.setLeadMinutes(int.parse(value)),
+                          ),
+                        ),
+                      ),
+                    ),
               if (hasSpending)
                 (showDivider) => TpListRow(
-                  key: const ValueKey('settings.spending-alerts'),
-                  icon: TpIcons.bell,
-                  iconColor: colors.textSecondary,
-                  title: '校园卡消费提醒',
-                  subtitle: '刷新发现新消费时通知；后台检查受系统调度限制',
-                  showDivider: showDivider,
-                  trailing: AdaptiveSwitch(
-                    value: spending.enabled,
-                    onChanged: (value) => unawaited(spending.setEnabled(value)),
-                  ),
-                  onTap: () =>
-                      unawaited(spending.setEnabled(!spending.enabled)),
-                ),
+                      key: const ValueKey('settings.spending-alerts'),
+                      icon: TpIcons.bell,
+                      iconColor: colors.textSecondary,
+                      title: '校园卡消费提醒',
+                      subtitle: '刷新发现新消费时通知；后台检查受系统调度限制',
+                      showDivider: showDivider,
+                      trailing: AdaptiveSwitch(
+                        value: spending.enabled,
+                        onChanged: (value) => unawaited(spending.setEnabled(value)),
+                      ),
+                      onTap: () => unawaited(spending.setEnabled(!spending.enabled)),
+                    ),
               if (hasClassReminders)
                 (showDivider) => TpListRow(
-                  key: const ValueKey('settings.class-reminders'),
-                  icon: TpIcons.clock,
-                  iconColor: colors.textSecondary,
-                  title: '课前与考前提醒',
-                  subtitle: '在上课和考试开始前发送本地通知（含教室与考场信息）',
-                  showDivider: showDivider,
-                  trailing: AdaptiveSwitch(
-                    value: classReminders.enabled,
-                    onChanged: (value) =>
-                        unawaited(classReminders.setEnabled(value)),
-                  ),
-                  onTap: () => unawaited(
-                    classReminders.setEnabled(!classReminders.enabled),
-                  ),
-                ),
-              if (hasClassReminders && classReminders.enabled)
-                (showDivider) => TpListRow(
-                  key: const ValueKey('settings.class-reminder-lead'),
-                  icon: TpIcons.sliders,
-                  iconColor: colors.textSecondary,
-                  title: '提前提醒时间',
-                  showDivider: showDivider,
-                  trailing: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 132),
-                    child: AdaptiveSelect(
-                      accessibilityLabel: '提前提醒时间',
-                      value: '${classReminders.leadMinutes}',
-                      useIosNativeMenu: true,
-                      width: 124,
-                      options: [
-                        for (final m
-                            in ClassReminderService.supportedLeadMinutes)
-                          AdaptiveSelectOption(value: '$m', label: '提前 $m 分钟'),
-                      ],
-                      onChanged: (value) => unawaited(
-                        classReminders.setLeadMinutes(int.parse(value)),
+                      key: const ValueKey('settings.class-reminders'),
+                      icon: TpIcons.clock,
+                      iconColor: colors.textSecondary,
+                      title: '课前与考前提醒',
+                      subtitle: '在上课和考试开始前发送本地通知（含教室与考场信息）',
+                      showDivider: showDivider,
+                      trailing: AdaptiveSwitch(
+                        value: classReminders.enabled,
+                        onChanged: (value) => unawaited(classReminders.setEnabled(value)),
+                      ),
+                      onTap: () => unawaited(
+                        classReminders.setEnabled(!classReminders.enabled),
                       ),
                     ),
-                  ),
-                ),
+              if (hasClassReminders && classReminders.enabled)
+                (showDivider) => TpListRow(
+                      key: const ValueKey('settings.class-reminder-lead'),
+                      icon: TpIcons.sliders,
+                      iconColor: colors.textSecondary,
+                      title: '提前提醒时间',
+                      showDivider: showDivider,
+                      trailing: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 132),
+                        child: AdaptiveSelect(
+                          accessibilityLabel: '提前提醒时间',
+                          value: '${classReminders.leadMinutes}',
+                          useIosNativeMenu: true,
+                          width: 124,
+                          options: [
+                            for (final m in ClassReminderService.supportedLeadMinutes)
+                              AdaptiveSelectOption(value: '$m', label: '提前 $m 分钟'),
+                          ],
+                          onChanged: (value) => unawaited(
+                            classReminders.setLeadMinutes(int.parse(value)),
+                          ),
+                        ),
+                      ),
+                    ),
             ];
 
             return ListView(
@@ -516,27 +503,23 @@ class _SettingsBodyState extends State<_SettingsBody> {
                             _buildThemeColorRow(context, colors, themeService),
                           if (themeService.supportsGlassModeSelection)
                             TpListRow(
-                              icon: Icons.blur_on,
+                              icon: TpIcons.sparkles,
                               title: '玻璃效果',
                               trailing: SizedBox(
                                 width: 150,
-                                child: DropdownButton<AppGlassMode>(
-                                  isExpanded: true,
-                                  value: themeService.glassMode,
-                                  items: [
+                                child: AdaptiveSelect(
+                                  accessibilityLabel: '玻璃效果',
+                                  value: themeService.glassMode.name,
+                                  options: [
                                     for (final mode in AppGlassMode.values)
-                                      DropdownMenuItem(
-                                        value: mode,
-                                        child: Text(mode.label),
+                                      AdaptiveSelectOption(
+                                        value: mode.name,
+                                        label: mode.label,
                                       ),
                                   ],
-                                  onChanged: (mode) {
-                                    if (mode != null) {
-                                      unawaited(
-                                        themeService.setGlassMode(mode),
-                                      );
-                                    }
-                                  },
+                                  onChanged: (value) => unawaited(
+                                    themeService.setGlassMode(AppGlassMode.values.byName(value)),
+                                  ),
                                 ),
                               ),
                             ),
@@ -681,9 +664,7 @@ class _SettingsBodyState extends State<_SettingsBody> {
                             title: '检查更新',
                             subtitle: _checkingUpdate
                                 ? '正在检查最新版本…'
-                                : (_appVersion.isEmpty
-                                      ? '当前版本未知'
-                                      : '点击检查 $updateSourceLabel 最新版本'),
+                                : (_appVersion.isEmpty ? '当前版本未知' : '点击检查 $updateSourceLabel 最新版本'),
                             value: _appVersion.isEmpty ? null : 'v$_appVersion',
                             trailing: _checkingUpdate
                                 ? const AdaptiveActivityIndicator(
@@ -768,8 +749,7 @@ class _SettingsBodyState extends State<_SettingsBody> {
     );
   }
 
-  StorageService storageForMask(BuildContext context) =>
-      ServiceProvider.of(context).storageService;
+  StorageService storageForMask(BuildContext context) => ServiceProvider.of(context).storageService;
 
   Widget _buildAccountSection({
     required BuildContext context,
@@ -813,8 +793,8 @@ class _SettingsBodyState extends State<_SettingsBody> {
                                 storageForMask(context).maskPersonalInfo
                                     ? '••••••'
                                     : displayName.isNotEmpty
-                                    ? displayName
-                                    : session.userId,
+                                        ? displayName
+                                        : session.userId,
                                 style: TpTypography.cardTitle(
                                   colors,
                                 ).copyWith(fontSize: 17),
@@ -827,8 +807,8 @@ class _SettingsBodyState extends State<_SettingsBody> {
                               tooltip: '显示或隐藏个人信息',
                               icon: Icon(
                                 storageForMask(context).maskPersonalInfo
-                                    ? Icons.visibility_off_outlined
-                                    : Icons.visibility_outlined,
+                                    ? TpIcons.eyeOff
+                                    : TpIcons.eye,
                               ),
                               onPressed: () async {
                                 final storage = storageForMask(context);
@@ -918,8 +898,7 @@ class _SettingsBodyState extends State<_SettingsBody> {
             icon: TpIcons.linkedAccounts,
             iconColor: colors.textSecondary,
             title: '第三方账号',
-            subtitle:
-                '已绑定 $boundCount / 4 项 · IDS / eCard / Gradescope / Hydro',
+            subtitle: '已绑定 $boundCount / 4 项 · IDS / eCard / Gradescope / Hydro',
             showChevron: true,
             showDivider: auth.isLoggedIn,
             onTap: () => unawaited(
@@ -1048,11 +1027,11 @@ class _SettingsBodyState extends State<_SettingsBody> {
   }
 
   IconData _themeModeIcon(AppThemeMode mode) => switch (mode) {
-    AppThemeMode.system => TpIcons.smartphone,
-    AppThemeMode.light => TpIcons.sun,
-    AppThemeMode.dark => TpIcons.moon,
-    AppThemeMode.amoled => TpIcons.amoled,
-  };
+        AppThemeMode.system => TpIcons.smartphone,
+        AppThemeMode.light => TpIcons.sun,
+        AppThemeMode.dark => TpIcons.moon,
+        AppThemeMode.amoled => TpIcons.amoled,
+      };
 
   Future<void> _confirmLogout(AuthService auth) async {
     final ok = await showAdaptiveAlertDialog<bool>(
@@ -1347,11 +1326,11 @@ class _ThemeModeOptions extends StatelessWidget {
   final bool desktop;
 
   static IconData _iconForMode(AppThemeMode mode) => switch (mode) {
-    AppThemeMode.system => TpIcons.smartphone,
-    AppThemeMode.light => TpIcons.sun,
-    AppThemeMode.dark => TpIcons.moon,
-    AppThemeMode.amoled => TpIcons.amoled,
-  };
+        AppThemeMode.system => TpIcons.smartphone,
+        AppThemeMode.light => TpIcons.sun,
+        AppThemeMode.dark => TpIcons.moon,
+        AppThemeMode.amoled => TpIcons.amoled,
+      };
 
   @override
   Widget build(BuildContext context) {

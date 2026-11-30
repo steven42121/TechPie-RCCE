@@ -6,7 +6,6 @@ import 'package:url_launcher/url_launcher.dart';
 import '../services/service_provider.dart';
 import 'adaptive_alert_dialog.dart';
 import 'adaptive_button.dart';
-import 'adaptive_checkbox.dart';
 import 'design_system/tp_brand_mark.dart';
 import 'experience_plan_notice.dart';
 
@@ -78,13 +77,11 @@ class PrivacyConsentPage extends StatelessWidget {
     super.key,
     required this.onAccept,
     this.onDecline,
-    this.usageChoice,
     this.compact = false,
   });
 
   final Future<void> Function() onAccept;
   final VoidCallback? onDecline;
-  final Widget? usageChoice;
 
   /// Dialog-sized instead of full-screen.
   final bool compact;
@@ -96,8 +93,7 @@ class PrivacyConsentPage extends StatelessWidget {
       showAdaptiveAlertDialog<void>(
         context: context,
         title: '需要你的同意',
-        message:
-            '不同意隐私政策时，TechPie 无法连接校园服务，也就无法提供课表、作业和校园卡功能。'
+        message: '不同意隐私政策时，TechPie 无法连接校园服务，也就无法提供课表、作业和校园卡功能。'
             '你仍然可以随时重新打开应用并选择同意。',
         actions: const [
           AdaptiveAlertAction<void>(label: '知道了', isDefault: true),
@@ -138,7 +134,6 @@ class PrivacyConsentPage extends StatelessWidget {
             label: const Text('查看《隐私政策》'),
           ),
         ),
-        if (usageChoice != null) usageChoice!,
         const SizedBox(height: 8),
         Row(
           children: [
@@ -230,9 +225,7 @@ class PrivacyNotice extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Wrap(
-      alignment: alignment == TextAlign.center
-          ? WrapAlignment.center
-          : WrapAlignment.start,
+      alignment: alignment == TextAlign.center ? WrapAlignment.center : WrapAlignment.start,
       children: [
         Text(
           '登录即表示你已阅读并同意',

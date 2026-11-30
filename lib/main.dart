@@ -140,8 +140,7 @@ Future<void> _realMain(SharedPreferences prefs) async {
       : '';
   final activeProxy = isValidAppProxy(configuredProxy) ? configuredProxy : '';
   configureAppProxy(activeProxy);
-  final debugLogger = DebugLogger()
-    ..enabled = storageService.effectiveDiagnosticsEnabled;
+  final debugLogger = DebugLogger()..enabled = storageService.effectiveDiagnosticsEnabled;
   final httpClient = LoggingHttpClient(debugLogger);
   final uniAuthService = UniAuthService(
     logger: debugLogger,
@@ -189,8 +188,7 @@ Future<void> _realMain(SharedPreferences prefs) async {
     Listenable.merge([authService, thirdPartyAuthService]),
     () => thirdPartyAuthService.idsStudentId,
   );
-  final isApple =
-      !kIsWeb &&
+  final isApple = !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.iOS ||
           defaultTargetPlatform == TargetPlatform.macOS);
   final assignmentService = AssignmentService(
@@ -233,8 +231,7 @@ Future<void> _realMain(SharedPreferences prefs) async {
   );
   final deadlineWidgetService = DeadlineWidgetService(
     assignmentService,
-    enabled:
-        kIsWeb ||
+    enabled: kIsWeb ||
         defaultTargetPlatform != TargetPlatform.linux ||
         storageService.deadlineWidgetsEnabled,
   );
@@ -244,9 +241,7 @@ Future<void> _realMain(SharedPreferences prefs) async {
     assignmentService,
     campusCardService,
   );
-  final deadlineReminderService = isApple
-      ? DeadlineReminderService(assignmentService)
-      : null;
+  final deadlineReminderService = isApple ? DeadlineReminderService(assignmentService) : null;
   final spotlightService = SpotlightService();
   final syncService = SyncService(
     authService,
@@ -373,8 +368,6 @@ Future<void> _realMain(SharedPreferences prefs) async {
       campusCardService: campusCardService,
       ecardBindService: ecardBindService,
       ecardWidgetService: ecardWidgetService,
-      screenFormFactorService: screenFormFactorService,
-      glanceSettings: glanceSettings,
       wearEngineService: wearEngineService,
       deadlineWidgetService: deadlineWidgetService,
       homeWidgetsService: homeWidgetsService,
@@ -634,8 +627,6 @@ class TechPieApp extends StatefulWidget {
   final CampusCardService campusCardService;
   final EcardBindService ecardBindService;
   final EcardWidgetService? ecardWidgetService;
-  final ScreenFormFactorService? screenFormFactorService;
-  final GlanceSettings? glanceSettings;
   final WearEngineService? wearEngineService;
   final DeadlineWidgetService? deadlineWidgetService;
   final HomeWidgetsService? homeWidgetsService;
@@ -698,37 +689,37 @@ class _TechPieAppState extends State<TechPieApp> with WidgetsBindingObserver {
       );
   late PnpMinorService _pnpMinor;
   PnpMinorService _createPnpMinorService() => PnpMinorService(
-    _campusClients.eams,
-    widget.storageService,
-    widget.authService,
-    widget.thirdPartyAuthService,
-  );
+        _campusClients.eams,
+        widget.storageService,
+        widget.authService,
+        widget.thirdPartyAuthService,
+      );
   late CourseCatalogService _courseCatalog;
   CourseCatalogService _createCourseCatalogService() => CourseCatalogService(
-    _campusClients.eams,
-    widget.storageService,
-    widget.authService,
-    widget.thirdPartyAuthService,
-  );
+        _campusClients.eams,
+        widget.storageService,
+        widget.authService,
+        widget.thirdPartyAuthService,
+      );
   late GradeService _grades;
   GradeService _createGrades() => GradeService(
-    _campusClients.eams,
-    widget.storageService,
-    widget.authService,
-    widget.thirdPartyAuthService,
-  );
+        _campusClients.eams,
+        widget.storageService,
+        widget.authService,
+        widget.thirdPartyAuthService,
+      );
   late HolidayTravelService _holidayTravel;
   HolidayTravelService _createHolidayTravel() => HolidayTravelService(
-    _campusClients.emap,
-    widget.storageService,
-    Listenable.merge([widget.authService, widget.thirdPartyAuthService]),
-  );
+        _campusClients.emap,
+        widget.storageService,
+        Listenable.merge([widget.authService, widget.thirdPartyAuthService]),
+      );
   late StudentLeaveService _studentLeave;
   StudentLeaveService _createStudentLeave() => StudentLeaveService(
-    _campusClients.emap,
-    widget.storageService,
-    Listenable.merge([widget.authService, widget.thirdPartyAuthService]),
-  );
+        _campusClients.emap,
+        widget.storageService,
+        Listenable.merge([widget.authService, widget.thirdPartyAuthService]),
+      );
   late StudentAllowanceService _studentAllowanceService;
 
   void _initCampusClients() {
@@ -747,8 +738,7 @@ class _TechPieAppState extends State<TechPieApp> with WidgetsBindingObserver {
     }
   }
 
-  StudentAllowanceService _createStudentAllowanceService() =>
-      StudentAllowanceService(
+  StudentAllowanceService _createStudentAllowanceService() => StudentAllowanceService(
         widget.authService,
         widget.thirdPartyAuthService,
         logger: widget.debugLogger,
@@ -756,11 +746,11 @@ class _TechPieAppState extends State<TechPieApp> with WidgetsBindingObserver {
 
   late StudyPlanService _studyPlanService;
   StudyPlanService _createStudyPlanService() => StudyPlanService(
-    _campusClients.eams,
-    widget.storageService,
-    _campusClients.eams.session.identity,
-    Listenable.merge([widget.authService, widget.thirdPartyAuthService]),
-  );
+        _campusClients.eams,
+        widget.storageService,
+        _campusClients.eams.session.identity,
+        Listenable.merge([widget.authService, widget.thirdPartyAuthService]),
+      );
 
   /// The silent check runs at launch and whenever the app comes back to the
   /// foreground, but not more often than this: a resume is not a reason to hit
@@ -807,8 +797,7 @@ class _TechPieAppState extends State<TechPieApp> with WidgetsBindingObserver {
       _campusClients.dispose();
       _initCampusClients();
       clientsChanged = true;
-    } else if (_ownsCampusClients &&
-        oldWidget.scheduleService != widget.scheduleService) {
+    } else if (_ownsCampusClients && oldWidget.scheduleService != widget.scheduleService) {
       _campusClients.eams.shareQueueWith(widget.scheduleService.eams);
     }
     if (clientsChanged ||
@@ -910,8 +899,7 @@ class _TechPieAppState extends State<TechPieApp> with WidgetsBindingObserver {
       unawaited(widget.islandService?.onAppResumed());
       unawaited(widget.classReminderService?.synchronize());
       unawaited(_checkForUpdatesQuietly());
-    } else if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.hidden) {
+    } else if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
       widget.wearEngineService?.suspendSync();
     }
   }
@@ -1051,16 +1039,12 @@ class _TechPieAppState extends State<TechPieApp> with WidgetsBindingObserver {
               );
               if (!isAndroid()) return host;
               final isDark = Theme.of(context).brightness == Brightness.dark;
-              final iconBrightness = isDark
-                  ? Brightness.light
-                  : Brightness.dark;
+              final iconBrightness = isDark ? Brightness.light : Brightness.dark;
               return AnnotatedRegion<SystemUiOverlayStyle>(
                 value: SystemUiOverlayStyle(
                   statusBarColor: Colors.transparent,
                   statusBarIconBrightness: iconBrightness,
-                  statusBarBrightness: isDark
-                      ? Brightness.dark
-                      : Brightness.light,
+                  statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
                   systemNavigationBarColor: Colors.transparent,
                   systemNavigationBarDividerColor: Colors.transparent,
                   systemNavigationBarIconBrightness: iconBrightness,
