@@ -640,7 +640,11 @@ void main() {
       expect(find.byKey(const ValueKey('settings.app-proxy-address')), findsNothing);
       expect(find.byKey(const ValueKey('settings.app-proxy-enabled')), findsNothing);
       expect(find.text('设备与提醒'), findsOneWidget);
-      expect(find.text('Apple Watch'), findsOneWidget);
+      expect(find.byKey(const ValueKey('settings.wearables')), findsOneWidget);
+      expect(
+        tester.widget<TpListRow>(find.byKey(const ValueKey('settings.wearables'))).title,
+        '穿戴设备',
+      );
       expect(find.byType(TpListRow), findsWidgets);
 
       final logoutRow = find.byKey(const ValueKey('settings.logout'));

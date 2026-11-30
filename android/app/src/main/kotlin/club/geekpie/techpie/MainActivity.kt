@@ -23,6 +23,7 @@ import club.geekpie.techpie.island.IslandCapabilityProbe
 import club.geekpie.techpie.island.IslandNotificationFactory
 import club.geekpie.techpie.keepalive.KeepAlive
 import club.geekpie.techpie.keepalive.KeepAliveService
+import club.geekpie.techpie.notification.ClassReminderBridge
 import club.geekpie.techpie.notification.SpendingNotificationBridge
 import club.geekpie.techpie.wear.WearEngineBridge
 import io.flutter.embedding.android.FlutterActivity
@@ -38,6 +39,7 @@ class MainActivity : FlutterActivity() {
     private var ecardFeedback: EcardFeedback? = null
     private var spendingAlerts: SpendingNotificationBridge? = null
     private var bandBridge: BandBridge? = null
+    private var classReminders: ClassReminderBridge? = null
     private var screenFormFactor: ScreenFormFactorBridge? = null
 
     // The probe caches the focus-permission lookup and the sequence store keeps
@@ -52,7 +54,7 @@ class MainActivity : FlutterActivity() {
             bandBridge = BandBridge(
                 applicationContext,
                 flutterEngine.dartExecutor.binaryMessenger,
-            ).also { it.start() }
+            )
         }
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         ecardWidgets = EcardWidgetBridge(this, messenger).also {
@@ -61,6 +63,7 @@ class MainActivity : FlutterActivity() {
         ecardFeedback = EcardFeedback(this, messenger)
         screenFormFactor = ScreenFormFactorBridge(this, messenger)
         spendingAlerts = SpendingNotificationBridge(this, messenger, activity = this)
+        classReminders = ClassReminderBridge(this, messenger, activity = this)
         wearEngine = WearEngineBridge(this, messenger)
 
         // Hand an ICS document to the system share sheet so a class-schedule
@@ -182,6 +185,8 @@ class MainActivity : FlutterActivity() {
         ecardFeedback = null
         spendingAlerts?.dispose()
         spendingAlerts = null
+        classReminders?.dispose()
+        classReminders = null
         islandBridge?.dispose()
         islandBridge = null
         screenFormFactor?.dispose()
@@ -323,6 +328,7 @@ class MainActivity : FlutterActivity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 48293) spendingAlerts?.refreshSchedule()
+        classReminders?.onRequestPermissionsResult(requestCode)
 
         if (requestCode != REQUEST_CALENDAR_PERMISSIONS) return
 

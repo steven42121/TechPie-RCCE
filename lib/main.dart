@@ -14,8 +14,8 @@ import 'models/third_party_account.dart';
 import 'services/assignment_service.dart';
 import 'services/auth_service.dart';
 import 'services/background_refresher.dart';
-import 'services/band_service.dart';
 import 'services/campus_card_service.dart';
+import 'services/class_reminder_service.dart';
 import 'services/deadline_reminder_service.dart';
 import 'services/deadline_widget_service.dart';
 import 'services/debug_logger.dart';
@@ -190,6 +190,9 @@ Future<void> _realMain(SharedPreferences prefs) async {
     scheduleService,
     assignmentService,
   );
+  final classReminderService = ClassReminderService(
+    storageService, authService, scheduleService, assignmentService,
+  );
   final spendingAlertService = SpendingAlertService(storageService);
   final keepAliveService = KeepAliveService(storageService);
 
@@ -203,6 +206,7 @@ Future<void> _realMain(SharedPreferences prefs) async {
     }
     // Third-party bindings persist across logouts — they will be used by the
     // sync system. Only clear ephemeral state.
+    await classReminderService.clearOnLogout();
     await assignmentService.clearCache();
     await assignmentService.clearAllOverrides();
     oaGymService.clearSession();
@@ -249,14 +253,6 @@ Future<void> _realMain(SharedPreferences prefs) async {
   assignmentService.loadCached();
   await scheduleService.loadCachedData();
 
-  BandService.instance.attach(
-    scheduleService,
-    assignmentService,
-    storageService,
-    campusCardService,
-  );
-  unawaited(BandService.instance.start());
-
   runApp(
     TechPieApp(
       authService: authService,
@@ -282,6 +278,7 @@ Future<void> _realMain(SharedPreferences prefs) async {
       screenFormFactorService: screenFormFactorService,
       glanceSettings: glanceSettings,
       islandService: islandService,
+      classReminderService: classReminderService,
     ),
   );
 
@@ -293,6 +290,7 @@ Future<void> _realMain(SharedPreferences prefs) async {
   deadlineWidgetService?.initialize();
 
   islandService.start();
+  classReminderService.start();
   oaGymService.startProfileSync();
   unawaited(campusCardService.refreshAccount());
 
@@ -464,6 +462,7 @@ class TechPieApp extends StatefulWidget {
   final DeadlineReminderService? deadlineReminderService;
   final SpendingAlertService? spendingAlertService;
   final IslandService? islandService;
+  final ClassReminderService? classReminderService;
   final KeepAliveService? keepAliveService;
   final ScreenFormFactorService? screenFormFactorService;
   final GlanceSettings? glanceSettings;
@@ -486,6 +485,7 @@ class TechPieApp extends StatefulWidget {
     required this.ecardBindService,
     this.ecardWidgetService,
     this.islandService,
+    this.classReminderService,
     this.spendingAlertService,
     this.keepAliveService,
     this.screenFormFactorService,
@@ -560,6 +560,7 @@ class _TechPieAppState extends State<TechPieApp> with WidgetsBindingObserver {
     widget.deadlineReminderService?.dispose();
     widget.spendingAlertService?.dispose();
     widget.islandService?.dispose();
+    widget.classReminderService?.dispose();
     _studentAllowanceService.dispose();
     widget.campusCardService.dispose();
     widget.wearEngineService?.dispose();
@@ -575,6 +576,7 @@ class _TechPieAppState extends State<TechPieApp> with WidgetsBindingObserver {
       unawaited(widget.authService.tryRenewSession());
       unawaited(widget.spendingAlertService?.synchronize());
       unawaited(widget.islandService?.refreshNow(force: true));
+      unawaited(widget.classReminderService?.synchronize());
       unawaited(_checkForUpdatesQuietly());
     } else if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
       widget.wearEngineService?.suspendSync();
@@ -664,6 +666,7 @@ class _TechPieAppState extends State<TechPieApp> with WidgetsBindingObserver {
         ecardBindService: widget.ecardBindService,
         ecardWidgetService: widget.ecardWidgetService,
         islandService: widget.islandService,
+        classReminderService: widget.classReminderService,
         spendingAlertService: widget.spendingAlertService,
         keepAliveService: widget.keepAliveService,
         screenFormFactorService: widget.screenFormFactorService,

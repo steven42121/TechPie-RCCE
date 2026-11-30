@@ -10,6 +10,7 @@ import '../models/third_party_account.dart';
 import '../models/user_session.dart';
 import '../services/api_base_url.dart';
 import '../services/auth_service.dart';
+import '../services/class_reminder_service.dart';
 import '../services/deadline_widget_service.dart';
 import '../services/feedback_service.dart';
 import '../services/http_client.dart';
@@ -45,7 +46,6 @@ import 'glance_settings_page.dart';
 import 'sync_settings_page.dart';
 import 'third_party_accounts_page.dart';
 import 'third_party_bind_page.dart';
-import 'watch_settings_page.dart';
 import 'wearables_page.dart';
 
 class SettingsPage extends StatefulWidget {
@@ -252,12 +252,15 @@ class _SettingsBodyState extends State<_SettingsBody> {
             campusCard,
             sp.syncService,
             if (sp.spendingAlertService != null) sp.spendingAlertService!,
+            if (sp.classReminderService != null) sp.classReminderService!,
           ]),
           builder: (context, _) {
             final session = auth.session;
             final boundCount = tpAuth.boundPlatforms.length + (campusCard.configured ? 1 : 0);
             final island = sp.islandService;
             final spending = sp.spendingAlertService;
+            final classReminders = sp.classReminderService;
+            final hasClassReminders = classReminders != null && classReminders.supported;
             final hasDeadlineWidgets = !kIsWeb &&
                 (defaultTargetPlatform == TargetPlatform.linux ||
                     defaultTargetPlatform == TargetPlatform.iOS ||
@@ -299,31 +302,19 @@ class _SettingsBodyState extends State<_SettingsBody> {
                         ),
                       ),
                     ),
-              if (_showsHuaweiWatch)
+              if (WearablesPage.isSupported)
                 (showDivider) => TpListRow(
                       icon: TpIcons.watch,
                       iconColor: colors.textSecondary,
+                      key: const ValueKey('settings.wearables'),
                       title: '穿戴设备',
+                      subtitle: isAndroid() ? '小米穿戴与 Huawei Watch' : 'Apple Watch',
                       showChevron: true,
                       showDivider: showDivider,
                       onTap: () => unawaited(
                         pushAdaptivePage<void>(
                           context,
                           builder: (_) => const WearablesPage(),
-                        ),
-                      ),
-                    ),
-              if (supportsAppleWatch())
-                (showDivider) => TpListRow(
-                      icon: TpIcons.watch,
-                      iconColor: colors.textSecondary,
-                      title: 'Apple Watch',
-                      showChevron: true,
-                      showDivider: showDivider,
-                      onTap: () => unawaited(
-                        pushAdaptivePage<void>(
-                          context,
-                          builder: (_) => const WatchSettingsPage(),
                         ),
                       ),
                     ),
@@ -367,6 +358,51 @@ class _SettingsBodyState extends State<_SettingsBody> {
                       ),
                       onTap: () => unawaited(
                         _setIslandEnabled(island, !storage.islandEnabled),
+                      ),
+                    ),
+              if (hasClassReminders)
+                (showDivider) => TpListRow(
+                      key: const ValueKey('settings.class-reminders'),
+                      icon: TpIcons.clock,
+                      iconColor: colors.textSecondary,
+                      title: '课前与考前提醒',
+                      subtitle: '在上课和考试开始前发送本地通知（含教室与考场信息）',
+                      showDivider: showDivider,
+                      trailing: AdaptiveSwitch(
+                        value: classReminders.enabled,
+                        onChanged: (value) =>
+                            unawaited(classReminders.setEnabled(value)),
+                      ),
+                      onTap: () => unawaited(
+                        classReminders.setEnabled(!classReminders.enabled),
+                      ),
+                    ),
+              if (hasClassReminders && classReminders.enabled)
+                (showDivider) => TpListRow(
+                      key: const ValueKey('settings.class-reminder-lead'),
+                      icon: TpIcons.sliders,
+                      iconColor: colors.textSecondary,
+                      title: '提前提醒时间',
+                      showDivider: showDivider,
+                      trailing: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 132),
+                        child: AdaptiveSelect(
+                          accessibilityLabel: '提前提醒时间',
+                          value: '${classReminders.leadMinutes}',
+                          useIosNativeMenu: true,
+                          width: 124,
+                          options: [
+                            for (final m
+                                in ClassReminderService.supportedLeadMinutes)
+                              AdaptiveSelectOption(
+                                value: '$m',
+                                label: '提前 $m 分钟',
+                              ),
+                          ],
+                          onChanged: (value) => unawaited(
+                            classReminders.setLeadMinutes(int.parse(value)),
+                          ),
+                        ),
                       ),
                     ),
               if (hasSpending)
@@ -792,7 +828,6 @@ class _SettingsBodyState extends State<_SettingsBody> {
     );
   }
 
-  bool get _showsHuaweiWatch => isAndroid();
 
   Widget _buildThemeModeRow(
     TpColors colors,

@@ -369,23 +369,19 @@ class StorageService {
   String? get syncLastAt => _prefs.getString(_syncLastAtKey);
   Future<void> setSyncLastAt(String iso) => _prefs.setString(_syncLastAtKey, iso);
 
-  // 手环上课提醒（通过小米穿戴 SDK 推送手环通知）。
-  bool get bandReminderEnabled => _prefs.getBool('band_reminder_enabled') ?? false;
-  Future<void> setBandReminderEnabled(bool value) => _prefs.setBool('band_reminder_enabled', value);
+  // Preserve existing phone reminders when replacing the legacy band scheduler.
+  bool get classRemindersEnabled => _prefs.getBool('class_reminders_enabled') ??
+      _prefs.getBool('band_reminder_enabled') ?? false;
+  Future<void> setClassRemindersEnabled(bool value) =>
+      _prefs.setBool('class_reminders_enabled', value);
 
-  int get bandReminderLeadMinutes => _prefs.getInt('band_reminder_lead_minutes') ?? 10;
-  Future<void> setBandReminderLeadMinutes(int value) =>
-      _prefs.setInt('band_reminder_lead_minutes', value);
-
-  bool get bandAssignmentReminderEnabled =>
-      _prefs.getBool('band_assignment_reminder_enabled') ?? true;
-  Future<void> setBandAssignmentReminderEnabled(bool value) =>
-      _prefs.setBool('band_assignment_reminder_enabled', value);
-
-  // 手环离线支付凭证（私钥+离线授权）下发开关。
-  bool get bandOfflineCredEnabled => _prefs.getBool('band_offline_cred_enabled') ?? false;
-  Future<void> setBandOfflineCredEnabled(bool value) =>
-      _prefs.setBool('band_offline_cred_enabled', value);
+  int get classReminderLeadMinutes {
+    final raw = _prefs.getInt('class_reminder_lead_minutes') ??
+        _prefs.getInt('band_reminder_lead_minutes') ?? 15;
+    return const {10, 15, 20, 30}.contains(raw) ? raw : 15;
+  }
+  Future<void> setClassReminderLeadMinutes(int minutes) =>
+      _prefs.setInt('class_reminder_lead_minutes', minutes);
 
   // 背屏 / 折叠外屏的精简界面设置。
   bool get glanceEnabled => _prefs.getBool('glance_enabled') ?? true;
@@ -405,14 +401,13 @@ class StorageService {
   List<WearableDevice>? get storedWearableDevices {
     final raw = _prefs.getString('wearable_devices');
     if (raw == null) return null;
-    final decoded = jsonDecode(raw);
-    if (decoded is! List) return null;
-    final devices = <WearableDevice>[];
-    for (final item in decoded) {
-      final device = WearableDevice.fromJson(item);
-      if (device != null) devices.add(device);
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return null;
+      return decoded.map(WearableDevice.fromJson).whereType<WearableDevice>().toList();
+    } on FormatException {
+      return null;
     }
-    return devices;
   }
 
   Future<void> setWearableDevices(List<WearableDevice> devices) => _prefs.setString(

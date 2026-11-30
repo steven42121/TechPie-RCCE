@@ -13,8 +13,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <!-- Android 16 status-bar live updates (island fallback tier). -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS"/>
-    <!-- 保活 (opt-in): a resident foreground service holding the island and
-         band reminders live. Nothing runs it unless the user turns it on. -->
+    <!-- 保活 (opt-in): a resident foreground service holding the schedule island
+         live. Nothing runs it unless the user turns it on. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
@@ -91,9 +91,8 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Holds the schedule island and band reminders live while the user keeps the app resident" />
+                android:value="Keeps schedule and deadline notification updates running while the user keeps the app resident" />
         </service>
-        <receiver android:name=".BandReminderReceiver" android:exported="false"/>
         <receiver android:name=".island.IslandRestoreReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED"/>
@@ -104,11 +103,13 @@
             </intent-filter>
         </receiver>
         <receiver android:name=".island.IslandFrameReceiver" android:exported="false"/>
-        <receiver android:name=".BandReminderBootReceiver" android:exported="false">
+        <receiver android:name=".notification.ClassReminderReceiver" android:exported="false"/>
+        <receiver android:name=".notification.ClassReminderRestoreReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED"/>
                 <action android:name="android.intent.action.TIME_SET"/>
                 <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
+                <action android:name="android.intent.action.DATE_CHANGED"/>
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
             </intent-filter>
         </receiver>

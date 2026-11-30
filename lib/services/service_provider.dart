@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'assignment_service.dart';
 import 'auth_service.dart';
 import 'campus_card_service.dart';
+import 'class_reminder_service.dart';
 import 'deadline_reminder_service.dart';
 import 'deadline_widget_service.dart';
 import 'debug_logger.dart';
@@ -43,6 +44,7 @@ class ServiceProvider extends InheritedWidget {
   final EcardBindService ecardBindService;
   final EcardWidgetService? ecardWidgetService;
   final IslandService? islandService;
+  final ClassReminderService? classReminderService;
   final SpendingAlertService? spendingAlertService;
   final KeepAliveService? keepAliveService;
   final ScreenFormFactorService? screenFormFactorService;
@@ -69,6 +71,7 @@ class ServiceProvider extends InheritedWidget {
     required this.ecardBindService,
     this.ecardWidgetService,
     this.islandService,
+    this.classReminderService,
     this.spendingAlertService,
     this.keepAliveService,
     this.screenFormFactorService,
@@ -104,6 +107,7 @@ class ServiceProvider extends InheritedWidget {
       ecardBindService != oldWidget.ecardBindService ||
       ecardWidgetService != oldWidget.ecardWidgetService ||
       islandService != oldWidget.islandService ||
+      classReminderService != oldWidget.classReminderService ||
       spendingAlertService != oldWidget.spendingAlertService ||
       keepAliveService != oldWidget.keepAliveService ||
       screenFormFactorService != oldWidget.screenFormFactorService ||

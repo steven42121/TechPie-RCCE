@@ -81,6 +81,11 @@ abstract final class TpIcons {
   static const IconData help = LucideIcons.info;
   static const IconData unlink = LucideIcons.unlink;
 
+  static const IconData inbox = LucideIcons.inbox;
+  static const IconData alertCircle = LucideIcons.circle_exclamation_point;
+  static const IconData warning = LucideIcons.triangle_exclamation_point;
+  static const IconData circleDot = LucideIcons.circle_dot;
+
   // Desktop sidebar chrome.
   static const IconData sidebar = LucideIcons.panel_left;
   static const IconData sidebarCollapse = LucideIcons.panel_left_close;
