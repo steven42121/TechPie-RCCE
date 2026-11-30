@@ -166,6 +166,7 @@ jobs:
         run: |
           flutter analyze --no-pub
           flutter test --no-pub
+          python3 -m unittest discover -s tools/telemetry -v
           node --test scripts/release-plan.test.mjs harmonyos_watch/scripts/*.test.cjs harmonyos_watch/scripts/*.test.mjs web/feedback/test/*.test.mjs
           node --experimental-vm-modules --test linux/widgets/tests/*.test.mjs
 
