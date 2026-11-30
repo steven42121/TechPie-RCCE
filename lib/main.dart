@@ -1,8 +1,7 @@
 import 'dart:async';
 
 import 'package:cupertino_native_better/cupertino_native_better.dart';
-import 'package:desktop_webview_window/desktop_webview_window.dart'
-    show runWebViewTitleBarWidget;
+import 'package:desktop_webview_window/desktop_webview_window.dart' show runWebViewTitleBarWidget;
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -117,6 +116,8 @@ void main(List<String> args) async {
 Future<void> _realMain(SharedPreferences prefs) async {
   StartupTrace.mark('real_main');
   final storageService = StorageService(prefs);
+  final screenFormFactorService = ScreenFormFactorService();
+  final glanceSettings = GlanceSettings(storageService);
   await storageService.migrateLegacyDefaultColorScheme();
   StartupTrace.mark('color_scheme_migration');
   final package = await PackageInfo.fromPlatform();
@@ -128,9 +129,8 @@ Future<void> _realMain(SharedPreferences prefs) async {
   final telemetry = UsageTelemetry(
     prefs,
     endpoint: Uri.parse(collector),
-    version: package.buildNumber.isEmpty
-        ? package.version
-        : '${package.version}+${package.buildNumber}',
+    version:
+        package.buildNumber.isEmpty ? package.version : '${package.version}+${package.buildNumber}',
     platform: kIsWeb ? 'web' : defaultTargetPlatform.name.toLowerCase(),
     existingInstall: storageService.privacyAccepted,
   );
@@ -142,8 +142,6 @@ Future<void> _realMain(SharedPreferences prefs) async {
   configureAppProxy(activeProxy);
   final debugLogger = DebugLogger()
     ..enabled = storageService.effectiveDiagnosticsEnabled;
-  final screenFormFactorService = ScreenFormFactorService();
-  final glanceSettings = GlanceSettings(storageService);
   final httpClient = LoggingHttpClient(debugLogger);
   final uniAuthService = UniAuthService(
     logger: debugLogger,
@@ -347,9 +345,7 @@ Future<void> _realMain(SharedPreferences prefs) async {
     ecardWidgetService.initialize();
     StartupTrace.mark('ecard_widget_init');
   }
-  if (isApple ||
-      isAndroid() ||
-      (!kIsWeb && defaultTargetPlatform == TargetPlatform.linux)) {
+  if (isApple || isAndroid() || (!kIsWeb && defaultTargetPlatform == TargetPlatform.linux)) {
     deadlineWidgetService.initializeRoutes();
     StartupTrace.mark('deadline_widget_routes');
   }
@@ -377,6 +373,8 @@ Future<void> _realMain(SharedPreferences prefs) async {
       campusCardService: campusCardService,
       ecardBindService: ecardBindService,
       ecardWidgetService: ecardWidgetService,
+      screenFormFactorService: screenFormFactorService,
+      glanceSettings: glanceSettings,
       wearEngineService: wearEngineService,
       deadlineWidgetService: deadlineWidgetService,
       homeWidgetsService: homeWidgetsService,
@@ -405,9 +403,7 @@ Future<void> _realMain(SharedPreferences prefs) async {
 
     spendingAlertService.start(authService, campusCardService);
     StartupTrace.mark('spending_alert_start');
-    if (isApple ||
-        isAndroid() ||
-        (!kIsWeb && defaultTargetPlatform == TargetPlatform.linux)) {
+    if (isApple || isAndroid() || (!kIsWeb && defaultTargetPlatform == TargetPlatform.linux)) {
       deadlineWidgetService.initialize();
       StartupTrace.mark('deadline_widget_init');
     }
@@ -562,8 +558,7 @@ Future<void> _realMain(SharedPreferences prefs) async {
       // and this used to be a second round on top of theirs.
       scheduleService.requestFetch(force: true);
     }
-    if (authService.isLoggedIn ||
-        thirdPartyAuthService.boundPlatforms.isNotEmpty) {
+    if (authService.isLoggedIn || thirdPartyAuthService.boundPlatforms.isNotEmpty) {
       await assignmentService.fetchAssignments();
     }
 
@@ -639,6 +634,8 @@ class TechPieApp extends StatefulWidget {
   final CampusCardService campusCardService;
   final EcardBindService ecardBindService;
   final EcardWidgetService? ecardWidgetService;
+  final ScreenFormFactorService? screenFormFactorService;
+  final GlanceSettings? glanceSettings;
   final WearEngineService? wearEngineService;
   final DeadlineWidgetService? deadlineWidgetService;
   final HomeWidgetsService? homeWidgetsService;
@@ -693,8 +690,7 @@ class _TechPieAppState extends State<TechPieApp> with WidgetsBindingObserver {
   late CampusClients _campusClients;
   bool _ownsCampusClients = false;
   late AcademicCertificateService _certificates;
-  AcademicCertificateService _createAcademicCertificateService() =>
-      AcademicCertificateService(
+  AcademicCertificateService _createAcademicCertificateService() => AcademicCertificateService(
         _campusClients.eams,
         widget.storageService,
         widget.authService,

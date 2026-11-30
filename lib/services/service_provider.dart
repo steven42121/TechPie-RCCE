@@ -125,6 +125,8 @@ class ServiceProvider extends InheritedWidget {
 
   @override
   bool updateShouldNotify(ServiceProvider oldWidget) =>
+      screenFormFactorService != oldWidget.screenFormFactorService ||
+      glanceSettings != oldWidget.glanceSettings ||
       holidayTravelService != oldWidget.holidayTravelService ||
       authService != oldWidget.authService ||
       debugLogger != oldWidget.debugLogger ||

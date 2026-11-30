@@ -49,8 +49,7 @@ SidebarBadgeData? computeDeadlineSidebarBadge(
     if (service.isCompleted(item)) continue;
     if (item.effectiveDue.isBefore(current)) continue;
     count++;
-    final inLateWindow =
-        item.effectiveLateDue != null && item.due.isBefore(current);
+    final inLateWindow = item.effectiveLateDue != null && item.due.isBefore(current);
     final remaining = item.effectiveDue.difference(current);
     if (inLateWindow || remaining < const Duration(hours: 24)) {
       urgent = true;
@@ -160,8 +159,7 @@ class _AppShellState extends State<AppShell> {
     ),
   ];
 
-  static final List<AppDestination> _mobileDestinations =
-      _destinations.sublist(0, 4);
+  static final List<AppDestination> _mobileDestinations = _destinations.sublist(0, 4);
 
   @override
   void initState() {
@@ -226,9 +224,7 @@ class _AppShellState extends State<AppShell> {
   void _showSchedule() {
     if (!mounted || !appShellPendingSchedule.value) return;
     appShellPendingSchedule.value = false;
-    _tabNavigatorKeys[AppShell.scheduleTabIndex]
-        ?.currentState
-        ?.popUntil((route) => route.isFirst);
+    _tabNavigatorKeys[AppShell.scheduleTabIndex]?.currentState?.popUntil((route) => route.isFirst);
     _onDestinationSelected(AppShell.scheduleTabIndex);
   }
 
@@ -250,7 +246,10 @@ class _AppShellState extends State<AppShell> {
     if (entry == null || !mounted) return;
     if (GlanceActiveScope.isActive(context)) return;
     appShellPendingEcardEntry.value = null;
-    context.getInheritedWidgetOfExactType<ServiceProvider>()?.telemetry?.featureOpened('campus_card');
+    context
+        .getInheritedWidgetOfExactType<ServiceProvider>()
+        ?.telemetry
+        ?.featureOpened('campus_card');
     // Login and playback pages can cover the entire tab shell: the code then
     // opens above that page, and back returns to it.
     final shellCovered = !ModalRoute.of(context)!.isCurrent;
@@ -288,7 +287,10 @@ class _AppShellState extends State<AppShell> {
       'settings',
       'campus_services',
     ];
-    context.getInheritedWidgetOfExactType<ServiceProvider>()?.telemetry?.featureOpened(features[index]);
+    context
+        .getInheritedWidgetOfExactType<ServiceProvider>()
+        ?.telemetry
+        ?.featureOpened(features[index]);
     if (donateSpotlight) {
       const tabCommandIds = [
         'tab.home',
@@ -316,11 +318,13 @@ class _AppShellState extends State<AppShell> {
     final animate = !MediaQuery.disableAnimationsOf(context);
     for (final position in controller.positions) {
       if (animate) {
-        unawaited(position.animateTo(
-          position.minScrollExtent,
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeOutCubic,
-        ),);
+        unawaited(
+          position.animateTo(
+            position.minScrollExtent,
+            duration: const Duration(milliseconds: 300),
+            curve: Curves.easeOutCubic,
+          ),
+        );
       } else {
         position.jumpTo(position.minScrollExtent);
       }
@@ -344,15 +348,12 @@ class _AppShellState extends State<AppShell> {
     if (!_sidebarPrefLoaded) {
       _sidebarPrefLoaded = true;
       context.getInheritedWidgetOfExactType<ServiceProvider>()?.telemetry?.featureOpened('home');
-      final storage = context
-          .dependOnInheritedWidgetOfExactType<ServiceProvider>()
-          ?.storageService;
+      final storage = context.dependOnInheritedWidgetOfExactType<ServiceProvider>()?.storageService;
       if (storage != null) {
         _sidebarCollapsed = storage.desktopSidebarCollapsed;
       }
     }
-    final services =
-        context.dependOnInheritedWidgetOfExactType<ServiceProvider>();
+    final services = context.dependOnInheritedWidgetOfExactType<ServiceProvider>();
     if (services?.spotlightService?.enabled == true) {
       _syncSpotlightCommands();
     }
@@ -361,9 +362,7 @@ class _AppShellState extends State<AppShell> {
   void _onSidebarToggleCollapsed() {
     final next = !_sidebarCollapsed;
     setState(() => _sidebarCollapsed = next);
-    final storage = context
-        .dependOnInheritedWidgetOfExactType<ServiceProvider>()
-        ?.storageService;
+    final storage = context.dependOnInheritedWidgetOfExactType<ServiceProvider>()?.storageService;
     if (storage != null) {
       unawaited(storage.setDesktopSidebarCollapsed(next));
     }
@@ -390,8 +389,7 @@ class _AppShellState extends State<AppShell> {
       );
       return;
     }
-    final services =
-        context.getInheritedWidgetOfExactType<ServiceProvider>();
+    final services = context.getInheritedWidgetOfExactType<ServiceProvider>();
     if (services == null) return;
     unawaited(
       pushAdaptivePage<void>(
@@ -411,8 +409,7 @@ class _AppShellState extends State<AppShell> {
   }
 
   void _refreshWorkbenchData() {
-    final services =
-        context.getInheritedWidgetOfExactType<ServiceProvider>();
+    final services = context.getInheritedWidgetOfExactType<ServiceProvider>();
     if (services == null) return;
     switch (_selectedIndex) {
       case 1:
@@ -434,8 +431,7 @@ class _AppShellState extends State<AppShell> {
   }
 
   void _toggleLightDarkTheme() {
-    final services =
-        context.getInheritedWidgetOfExactType<ServiceProvider>();
+    final services = context.getInheritedWidgetOfExactType<ServiceProvider>();
     if (services == null) return;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final target = isDark ? AppThemeMode.light : AppThemeMode.dark;
@@ -456,8 +452,7 @@ class _AppShellState extends State<AppShell> {
     required bool allowSidebarToggle,
     bool stableTitlesForSpotlight = false,
   }) {
-    final services =
-        context.getInheritedWidgetOfExactType<ServiceProvider>();
+    final services = context.getInheritedWidgetOfExactType<ServiceProvider>();
     final isMac = isMacOsDesktop();
     final mod = isMac ? '⌘' : 'Ctrl ';
 
@@ -525,12 +520,9 @@ class _AppShellState extends State<AppShell> {
             subtitle: feature.subtitle,
             group: '校园服务',
             icon: feature.icon.icon ?? TpIcons.activities,
-            aliases: feature.id == 'elrc_recordings'
-                ? const ['elrc']
-                : const <String>[],
+            aliases: feature.id == 'elrc_recordings' ? const ['elrc'] : const <String>[],
             keywords: <String>[...feature.keywords, feature.category.label],
-            onExecute: () =>
-                openCampusFeature(_activeNavigationContext(), feature),
+            onExecute: () => openCampusFeature(_activeNavigationContext(), feature),
           ),
       if (services != null)
         DesktopCommandItem(
@@ -546,14 +538,10 @@ class _AppShellState extends State<AppShell> {
       if (allowSidebarToggle)
         DesktopCommandItem(
           id: 'action.toggle_sidebar',
-          title: stableTitlesForSpotlight
-              ? '切换侧边栏'
-              : (_sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'),
+          title: stableTitlesForSpotlight ? '切换侧边栏' : (_sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'),
           subtitle: '切换桌面侧栏折叠状态',
           group: '快捷操作',
-          icon: _sidebarCollapsed
-              ? TpIcons.sidebarExpand
-              : TpIcons.sidebarCollapse,
+          icon: _sidebarCollapsed ? TpIcons.sidebarExpand : TpIcons.sidebarCollapse,
           shortcutLabel: '$mod\\',
           keywords: const ['sidebar', 'ce bian lan', 'collapse', '收起侧边栏', '展开侧边栏'],
           onExecute: _onSidebarToggleCollapsed,
@@ -581,9 +569,7 @@ class _AppShellState extends State<AppShell> {
   }
 
   void _syncSpotlightCommands() {
-    final spotlight = context
-        .getInheritedWidgetOfExactType<ServiceProvider>()
-        ?.spotlightService;
+    final spotlight = context.getInheritedWidgetOfExactType<ServiceProvider>()?.spotlightService;
     if (spotlight == null || !spotlight.enabled) return;
     unawaited(
       spotlight.syncCommands(
@@ -596,17 +582,13 @@ class _AppShellState extends State<AppShell> {
   }
 
   void _donateSpotlightCommand(DesktopCommandItem item) {
-    final spotlight = context
-        .getInheritedWidgetOfExactType<ServiceProvider>()
-        ?.spotlightService;
+    final spotlight = context.getInheritedWidgetOfExactType<ServiceProvider>()?.spotlightService;
     if (spotlight == null || !spotlight.enabled) return;
     unawaited(spotlight.donateCommandUsage(item));
   }
 
   void _donateSpotlightCommandById(String commandId) {
-    final spotlight = context
-        .getInheritedWidgetOfExactType<ServiceProvider>()
-        ?.spotlightService;
+    final spotlight = context.getInheritedWidgetOfExactType<ServiceProvider>()?.spotlightService;
     if (spotlight == null || !spotlight.enabled) return;
     for (final item in _buildCommandPaletteItems(
       allowSidebarToggle: true,
@@ -685,8 +667,7 @@ class _AppShellState extends State<AppShell> {
       displayName: displayName,
       avatarText: userAvatarLabel(displayName),
       isLoggedIn: true,
-      boundPlatformCount:
-          services.thirdPartyAuthService.boundPlatforms.length,
+      boundPlatformCount: services.thirdPartyAuthService.boundPlatforms.length,
     );
   }
 
@@ -754,17 +735,13 @@ class _AppShellState extends State<AppShell> {
 
   @override
   Widget build(BuildContext context) {
-    final desktopShell =
-        _desktopShellEnabled && usesDesktopSidebarShell(context);
-    final autoCollapsedRail =
-        desktopShell && usesAutoCollapsedSidebarRail(context);
+    final desktopShell = _desktopShellEnabled && usesDesktopSidebarShell(context);
+    final autoCollapsedRail = desktopShell && usesAutoCollapsedSidebarRail(context);
     final effectiveSidebarCollapsed = autoCollapsedRail || _sidebarCollapsed;
     final showSidebarToggle = !autoCollapsedRail;
 
-    final clampedToMobile =
-        !desktopShell && _selectedIndex >= _mobileDestinations.length;
-    final effectiveSelectedIndex =
-        clampedToMobile ? AppShell.homeTabIndex : _selectedIndex;
+    final clampedToMobile = !desktopShell && _selectedIndex >= _mobileDestinations.length;
+    final effectiveSelectedIndex = clampedToMobile ? AppShell.homeTabIndex : _selectedIndex;
     final effectivePreviousIndex =
         !desktopShell && _previousSelectedIndex >= _mobileDestinations.length
             ? AppShell.homeTabIndex
@@ -787,8 +764,7 @@ class _AppShellState extends State<AppShell> {
       previousSelectedIndex: effectivePreviousIndex,
     );
 
-    final services =
-        context.dependOnInheritedWidgetOfExactType<ServiceProvider>();
+    final services = context.dependOnInheritedWidgetOfExactType<ServiceProvider>();
 
     Widget shellWidget;
     if (desktopShell) {
@@ -808,8 +784,7 @@ class _AppShellState extends State<AppShell> {
           showToggleButton: showSidebarToggle,
           onDestinationSelected: _onDestinationSelected,
           onToggleSidebarCollapsed: _onSidebarToggleCollapsed,
-          onOpenCommandPalette: () =>
-              _openCommandPalette(allowSidebarToggle: showSidebarToggle),
+          onOpenCommandPalette: () => _openCommandPalette(allowSidebarToggle: showSidebarToggle),
           onBrandTap: () => _onDestinationSelected(AppShell.homeTabIndex),
           accountDestinationIndex: AppShell.accountTabIndex,
           onOpenAccount: () => _onDestinationSelected(AppShell.accountTabIndex),
@@ -819,8 +794,7 @@ class _AppShellState extends State<AppShell> {
         shellWidget = ListenableBuilder(
           listenable: Listenable.merge(listenables),
           builder: (context, child) {
-            final deadlineBadge =
-                computeDeadlineSidebarBadge(services!.assignmentService);
+            final deadlineBadge = computeDeadlineSidebarBadge(services!.assignmentService);
             return DesktopShell(
               destinations: _destinations,
               selectedIndex: effectiveSelectedIndex,
@@ -834,8 +808,7 @@ class _AppShellState extends State<AppShell> {
               onBrandTap: () => _onDestinationSelected(AppShell.homeTabIndex),
               accountSummary: _buildAccountSummary(services),
               accountDestinationIndex: AppShell.accountTabIndex,
-              onOpenAccount: () =>
-                  _onDestinationSelected(AppShell.accountTabIndex),
+              onOpenAccount: () => _onDestinationSelected(AppShell.accountTabIndex),
               child: child!,
             );
           },
@@ -863,8 +836,7 @@ class _AppShellState extends State<AppShell> {
       onToggleTheme: _toggleLightDarkTheme,
       onEditHomeLayout: _openHomeEditMode,
       sidebarCollapsed: effectiveSidebarCollapsed,
-      onToggleSidebar:
-          desktopShell && showSidebarToggle ? _onSidebarToggleCollapsed : null,
+      onToggleSidebar: desktopShell && showSidebarToggle ? _onSidebarToggleCollapsed : null,
       child: shellWidget,
     );
   }
@@ -940,8 +912,7 @@ class _AppDestinationSwitcherState extends State<AppDestinationSwitcher> {
       transitionBuilder: (child, animation, secondaryAnimation) {
         // Pure horizontal slide synced to TgBottomNavBar's 320ms easeOutQuint
         // timeline so bar capsule and page motion read as one rigid body.
-        final direction =
-            widget.selectedIndex >= widget.previousSelectedIndex ? 1.0 : -1.0;
+        final direction = widget.selectedIndex >= widget.previousSelectedIndex ? 1.0 : -1.0;
         final incoming = Tween<Offset>(
           begin: Offset(direction, 0),
           end: Offset.zero,

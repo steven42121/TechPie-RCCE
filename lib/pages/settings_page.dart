@@ -234,8 +234,7 @@ class _SettingsBodyState extends State<_SettingsBody> {
     );
 
     return AdaptiveNavigationScaffold(
-      extendBodyBehindAppBar:
-          AdaptiveNavigationScaffold.extendsBodyBehindAppBar(),
+      extendBodyBehindAppBar: AdaptiveNavigationScaffold.extendsBodyBehindAppBar(),
       clipBodyBelowAppBar: true,
       appBar: AdaptiveNavigationScaffold.adaptiveBar(
         ios: () =>
@@ -251,6 +250,7 @@ class _SettingsBodyState extends State<_SettingsBody> {
             themeService,
             tpAuth,
             campusCard,
+            if (sp.screenFormFactorService != null) sp.screenFormFactorService!,
             sp.syncService,
             if (sp.telemetry != null) sp.telemetry!,
             if (sp.spendingAlertService != null) sp.spendingAlertService!,
@@ -258,8 +258,7 @@ class _SettingsBodyState extends State<_SettingsBody> {
           ]),
           builder: (context, _) {
             final session = auth.session;
-            final boundCount =
-                tpAuth.boundPlatforms.length + (campusCard.configured ? 1 : 0);
+            final boundCount = tpAuth.boundPlatforms.length + (campusCard.configured ? 1 : 0);
             final island = sp.islandService;
             final spending = sp.spendingAlertService;
             final classReminders = sp.classReminderService;
@@ -274,7 +273,6 @@ class _SettingsBodyState extends State<_SettingsBody> {
             final hasIsland = island != null && island.supported;
             final hasSpending = spending != null && spending.supported;
             final keepAlive = sp.keepAliveService;
-            final glanceInfo = sp.screenFormFactorService?.info;
 
             final deviceEntries = <Widget Function(bool showDivider)>[
               if (keepAlive != null && isAndroid())
@@ -292,10 +290,8 @@ class _SettingsBodyState extends State<_SettingsBody> {
                     ),
                   ),
                 ),
-              if (isAndroid() &&
-                  sp.glanceSettings != null &&
-                  ((glanceInfo?.isFlipDevice ?? false) ||
-                      (glanceInfo?.isRearDevice ?? false)))
+              if (sp.glanceSettings != null &&
+                  (sp.screenFormFactorService?.supported ?? false))
                 (showDivider) => TpListRow(
                   icon: Icons.screenshot_monitor_outlined,
                   title: '背屏与小屏',
@@ -480,8 +476,7 @@ class _SettingsBodyState extends State<_SettingsBody> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (tpAuth.needsIdsRebind ||
-                          storage.debugForceIdsRebindBanner) ...[
+                      if (tpAuth.needsIdsRebind || storage.debugForceIdsRebindBanner) ...[
                         IdsRebindBanner(
                           onRebind: () => unawaited(
                             pushAdaptivePage<void>(
@@ -727,8 +722,7 @@ class _SettingsBodyState extends State<_SettingsBody> {
                               onTap: () => unawaited(
                                 pushAdaptivePage<void>(
                                   context,
-                                  builder: (_) =>
-                                      AccountDeletionPage(auth: auth),
+                                  builder: (_) => AccountDeletionPage(auth: auth),
                                 ),
                               ),
                             ),
@@ -1378,9 +1372,7 @@ class _ThemeModeOptions extends StatelessWidget {
                     child: Text(
                       mode.label,
                       style: theme.textTheme.bodyMedium?.copyWith(
-                        fontWeight: themeService.mode == mode
-                            ? FontWeight.w600
-                            : FontWeight.w400,
+                        fontWeight: themeService.mode == mode ? FontWeight.w600 : FontWeight.w400,
                       ),
                     ),
                   ),
@@ -1397,9 +1389,7 @@ class _ThemeModeOptions extends StatelessWidget {
           else
             TpListRow(
               icon: _iconForMode(mode),
-              iconColor: themeService.mode == mode
-                  ? colors.brandInk
-                  : colors.textMuted,
+              iconColor: themeService.mode == mode ? colors.brandInk : colors.textMuted,
               title: mode.label,
               trailing: themeService.mode == mode
                   ? Icon(

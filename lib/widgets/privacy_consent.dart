@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../services/service_provider.dart';
 import 'adaptive_alert_dialog.dart';
 import 'adaptive_button.dart';
+import 'adaptive_checkbox.dart';
 import 'design_system/tp_brand_mark.dart';
 import 'experience_plan_notice.dart';
 
@@ -14,9 +15,9 @@ const privacyPolicyUrl = 'https://techpie.geekpie.club/privacy';
 /// Opens the published policy in the system browser: it must be readable before
 /// any account exists, so it cannot depend on the in-app session.
 Future<void> openPrivacyPolicy() => launchUrl(
-  Uri.parse(privacyPolicyUrl),
-  mode: LaunchMode.externalApplication,
-);
+      Uri.parse(privacyPolicyUrl),
+      mode: LaunchMode.externalApplication,
+    );
 
 /// Blocks the app until this device has been shown the policy and agreed to it.
 ///
@@ -77,11 +78,13 @@ class PrivacyConsentPage extends StatelessWidget {
     super.key,
     required this.onAccept,
     this.onDecline,
+    this.usageChoice,
     this.compact = false,
   });
 
   final Future<void> Function() onAccept;
   final VoidCallback? onDecline;
+  final Widget? usageChoice;
 
   /// Dialog-sized instead of full-screen.
   final bool compact;
@@ -135,6 +138,7 @@ class PrivacyConsentPage extends StatelessWidget {
             label: const Text('查看《隐私政策》'),
           ),
         ),
+        if (usageChoice != null) usageChoice!,
         const SizedBox(height: 8),
         Row(
           children: [

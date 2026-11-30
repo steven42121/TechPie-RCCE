@@ -6,8 +6,10 @@ import '../models/screen_form_factor.dart';
 import '../services/glance_settings_service.dart';
 import '../services/screen_form_factor_service.dart';
 import '../services/service_provider.dart';
+import '../theme/tp_icons.dart';
 import '../theme/tp_tokens.dart';
 import '../widgets/adaptive_page_navigation.dart';
+import '../widgets/adaptive_switch.dart';
 import '../widgets/blurred_app_bar.dart';
 import 'glance_preview_page.dart';
 
@@ -55,35 +57,34 @@ class GlanceSettingsPage extends StatelessWidget {
                 onRefresh: () => unawaited(formFactor.refresh()),
               ),
               const SizedBox(height: 4),
-              SwitchListTile(
-                secondary: const Icon(Icons.auto_awesome_outlined),
-                title: const Text('自动切换到小屏界面'),
-                subtitle: const Text('在小米背屏或折叠屏外屏上显示精简界面'),
+              AdaptiveSwitchRow(
+                icon: TpIcons.sparkles,
+                title: '自动切换到小屏界面',
+                subtitle: '在小米背屏或折叠屏外屏上显示精简界面',
                 value: settings.enabled,
                 onChanged: (value) => unawaited(settings.setEnabled(value)),
               ),
               const Divider(),
               _sectionLabel(context, '显示内容'),
               for (final section in GlanceSection.values)
-                SwitchListTile(
-                  secondary: Icon(_sectionIcon(section)),
-                  title: Text(_sectionTitle(section)),
-                  subtitle: Text(_sectionSubtitle(section)),
+                AdaptiveSwitchRow(
+                  icon: _sectionIcon(section),
+                  title: _sectionTitle(section),
+                  subtitle: _sectionSubtitle(section),
                   value: settings.isEnabled(section),
-                  onChanged: settings.isEnabled(section) &&
-                          !settings.canDisable(section)
+                  enabled: !settings.isEnabled(section) || settings.canDisable(section),
+                  onChanged: settings.isEnabled(section) && !settings.canDisable(section)
                       ? null
-                      : (value) =>
-                          unawaited(settings.setSection(section, value)),
+                      : (value) => unawaited(settings.setSection(section, value)),
                 ),
               const Divider(),
               _sectionLabel(context, '预览'),
               if (info?.isFlipDevice == true)
                 ListTile(
-                  leading: const Icon(Icons.stay_current_portrait),
+                  leading: const Icon(TpIcons.smartphone),
                   title: const Text('外屏预览'),
                   subtitle: const Text('MIX Flip · 1392 × 1208 px（约 506 × 439 dp）'),
-                trailing: const Icon(Icons.chevron_right),
+                  trailing: const Icon(TpIcons.chevronRight),
                   onTap: () => unawaited(
                     pushAdaptivePage<void>(
                       context,
@@ -95,10 +96,10 @@ class GlanceSettingsPage extends StatelessWidget {
                 ),
               if (info?.isRearDevice == true)
                 ListTile(
-                  leading: const Icon(Icons.stay_current_landscape),
+                  leading: const Icon(TpIcons.smartphone),
                   title: const Text('背屏预览'),
                   subtitle: const Text('小米 17 Pro 系列 · 340 × 210 dp'),
-                trailing: const Icon(Icons.chevron_right),
+                  trailing: const Icon(TpIcons.chevronRight),
                   onTap: () => unawaited(
                     pushAdaptivePage<void>(
                       context,
@@ -134,9 +135,9 @@ class GlanceSettingsPage extends StatelessWidget {
   }
 
   static IconData _sectionIcon(GlanceSection section) => switch (section) {
-        GlanceSection.courses => Icons.calendar_month_outlined,
-        GlanceSection.assignments => Icons.assignment_outlined,
-        GlanceSection.payment => Icons.qr_code_2_outlined,
+        GlanceSection.courses => TpIcons.calendar,
+        GlanceSection.assignments => TpIcons.document,
+        GlanceSection.payment => TpIcons.qrCode,
       };
 
   static String _sectionTitle(GlanceSection section) => switch (section) {
@@ -179,9 +180,9 @@ class _StatusCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final (label, icon) = switch (surface) {
-      GlanceSurface.cover => ('当前：折叠外屏', Icons.stay_current_portrait),
-      GlanceSurface.rear => ('当前：背屏', Icons.stay_current_landscape),
-      GlanceSurface.none => ('当前：普通屏幕', Icons.smartphone),
+      GlanceSurface.cover => ('当前：折叠外屏', TpIcons.smartphone),
+      GlanceSurface.rear => ('当前：背屏', TpIcons.smartphone),
+      GlanceSurface.none => ('当前：普通屏幕', TpIcons.smartphone),
     };
     final details = info == null
         ? '未读取到屏幕信息'
@@ -239,7 +240,7 @@ class _StatusCard extends StatelessWidget {
             ),
             IconButton(
               onPressed: onRefresh,
-              icon: const Icon(Icons.refresh, size: 18),
+              icon: const Icon(TpIcons.refresh, size: 18),
               tooltip: '重新检测',
               visualDensity: VisualDensity.compact,
             ),
