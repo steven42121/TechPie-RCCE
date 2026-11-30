@@ -31,6 +31,7 @@ class FeedbackService {
     bool includeUsername = false,
     bool includeEmail = false,
     String contact = '',
+    String diagnostics = '',
     List<FeedbackImage> images = const [],
     VoidCallback? onImageChanged,
   }) async {
@@ -42,6 +43,16 @@ class FeedbackService {
     if (images.length > 9) throw Exception('最多添加 9 张图片');
     if (images.any((image) => image.bytes.isEmpty || image.bytes.length > imageLimit)) {
       throw Exception('每张图片需在 4 MB 以内且不能为空');
+    }
+    final sanitizedDiag = diagnostics.trim();
+    const diagHeader = '\n\n--- 诊断摘要 ---\n';
+    var effectiveMessage = text;
+    if (sanitizedDiag.isNotEmpty && text.length + diagHeader.length + 24 <= 2000) {
+      final budget = 2000 - text.length - diagHeader.length;
+      final clipped = sanitizedDiag.length <= budget
+          ? sanitizedDiag
+          : '${sanitizedDiag.substring(0, budget - 1)}…';
+      effectiveMessage = '$text$diagHeader$clipped';
     }
     final userId = _userId();
     final info = await PackageInfo.fromPlatform();
@@ -59,7 +70,7 @@ class FeedbackService {
             'Content-Type': 'application/json',
           },
           body: jsonEncode({
-            'message': text,
+            'message': effectiveMessage,
             'version': BuildStamp.tryParse(info.version)?.text ??
                 (info.buildNumber.isEmpty
                     ? info.version
@@ -68,6 +79,7 @@ class FeedbackService {
             'includeUsername': includeUsername,
             'includeEmail': includeEmail,
             'contact': contact.trim(),
+            if (sanitizedDiag.isNotEmpty) 'diagnostics': sanitizedDiag,
             'images': images.map((image) => image._receipt).toList(),
           }),
         )

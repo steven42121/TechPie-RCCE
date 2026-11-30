@@ -3,15 +3,16 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/tp_colors.dart';
+import '../theme/tp_icons.dart';
 import '../theme/tp_tokens.dart';
 import '../theme/tp_typography.dart';
 import 'storage_service.dart';
 
 enum AppThemeMode {
-  system('跟随系统', Icons.brightness_auto_outlined),
-  light('浅色', Icons.light_mode_outlined),
-  dark('深色', Icons.dark_mode_outlined),
-  amoled('纯黑 AMOLED', Icons.brightness_2_outlined);
+  system('跟随系统', TpIcons.smartphone),
+  light('浅色', TpIcons.sun),
+  dark('深色', TpIcons.moon),
+  amoled('纯黑 AMOLED', TpIcons.amoled);
 
   const AppThemeMode(this.label, this.icon);
   final String label;
@@ -19,8 +20,8 @@ enum AppThemeMode {
 }
 
 enum AppColorScheme {
-  techRed('科技红 · TechRed', Icons.palette_outlined),
-  system('跟随系统', Icons.colorize_outlined);
+  techRed('科技红 · TechRed', TpIcons.palette),
+  system('跟随系统', TpIcons.sparkles);
 
   const AppColorScheme(this.label, this.icon);
   final String label;
@@ -242,6 +243,21 @@ class ThemeService extends ChangeNotifier {
         color: isDark ? tp.border : scheme.outline.withValues(alpha: 0.45),
       ),
     );
+    final iosInputBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(TpTokens.radiusS),
+      borderSide: BorderSide(
+        color: isDark ? tp.border : tp.divider,
+        width: 0.75,
+      ),
+    );
+    final iosFocusedInputBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(TpTokens.radiusS),
+      borderSide: BorderSide(color: tp.brand, width: 1.25),
+    );
+    final iosErrorInputBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(TpTokens.radiusS),
+      borderSide: BorderSide(color: tp.dangerRed, width: 1.0),
+    );
 
     return ThemeData(
       useMaterial3: true,
@@ -264,6 +280,65 @@ class ThemeService extends ChangeNotifier {
       canvasColor: tp.surface,
       cardColor: tp.surface,
       dividerColor: tp.divider,
+      splashFactory: _usesIosTheme ? NoSplash.splashFactory : null,
+      splashColor: _usesIosTheme ? Colors.transparent : null,
+      highlightColor: _usesIosTheme
+          ? tp.surfacePressed.withValues(alpha: isDark ? 0.85 : 0.90)
+          : null,
+      filledButtonTheme: _usesIosTheme
+          ? FilledButtonThemeData(
+              style: ButtonStyle(
+                splashFactory: NoSplash.splashFactory,
+                overlayColor: WidgetStateProperty.resolveWith((states) {
+                  if (states.contains(WidgetState.pressed)) {
+                    return (isDark ? Colors.white : Colors.black)
+                        .withValues(alpha: 0.18);
+                  }
+                  return null;
+                }),
+              ),
+            )
+          : null,
+      outlinedButtonTheme: _usesIosTheme
+          ? OutlinedButtonThemeData(
+              style: ButtonStyle(
+                splashFactory: NoSplash.splashFactory,
+                overlayColor: WidgetStateProperty.resolveWith((states) {
+                  if (states.contains(WidgetState.pressed)) {
+                    return tp.brand.withValues(alpha: isDark ? 0.22 : 0.14);
+                  }
+                  return null;
+                }),
+              ),
+            )
+          : null,
+      textButtonTheme: _usesIosTheme
+          ? TextButtonThemeData(
+              style: ButtonStyle(
+                splashFactory: NoSplash.splashFactory,
+                overlayColor: WidgetStateProperty.resolveWith((states) {
+                  if (states.contains(WidgetState.pressed)) {
+                    return tp.brand.withValues(alpha: isDark ? 0.22 : 0.14);
+                  }
+                  return null;
+                }),
+              ),
+            )
+          : null,
+      iconButtonTheme: _usesIosTheme
+          ? IconButtonThemeData(
+              style: ButtonStyle(
+                splashFactory: NoSplash.splashFactory,
+                overlayColor: WidgetStateProperty.resolveWith((states) {
+                  if (states.contains(WidgetState.pressed)) {
+                    return tp.textPrimary
+                        .withValues(alpha: isDark ? 0.18 : 0.12);
+                  }
+                  return null;
+                }),
+              ),
+            )
+          : null,
       dividerTheme: DividerThemeData(
         color: tp.divider,
         thickness: 0.5,
@@ -325,6 +400,7 @@ class ThemeService extends ChangeNotifier {
         selectedColor: scheme.primaryContainer,
         secondarySelectedColor: scheme.primaryContainer,
         disabledColor: tp.surfaceSubtle,
+        showCheckmark: false,
         checkmarkColor: tp.brandInk,
         deleteIconColor: tp.textMuted,
         surfaceTintColor: Colors.transparent,
@@ -474,11 +550,23 @@ class ThemeService extends ChangeNotifier {
       inputDecorationTheme: _usesIosTheme
           ? InputDecorationTheme(
               filled: true,
-              fillColor: tp.surfaceSubtle,
+              fillColor: tp.surface,
+              border: iosInputBorder,
+              enabledBorder: iosInputBorder,
+              focusedBorder: iosFocusedInputBorder,
+              errorBorder: iosErrorInputBorder,
+              focusedErrorBorder: iosErrorInputBorder,
             )
           : InputDecorationTheme(
               border: inputBorder,
             ),
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: <TargetPlatform, PageTransitionsBuilder>{
+          TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
+          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+          TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
+        },
+      ),
       extensions: <ThemeExtension<dynamic>>[
         tp,
         GlassTheme(supportsGlassModeSelection ? glassMode : AppGlassMode.frosted),

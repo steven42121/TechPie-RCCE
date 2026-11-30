@@ -1,12 +1,16 @@
 package club.geekpie.techpie
 
 import android.Manifest
+import android.content.ClipData
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.net.VpnService
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.CalendarContract
@@ -16,6 +20,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import club.geekpie.techpie.background.BackgroundScheduler
 import club.geekpie.techpie.background.RefreshWorker
+import androidx.core.view.WindowCompat
 import club.geekpie.techpie.ecardbind.EcardBindVpnService
 import club.geekpie.techpie.island.FocusSequenceStore
 import club.geekpie.techpie.island.IslandBridge
@@ -26,16 +31,42 @@ import club.geekpie.techpie.keepalive.KeepAliveService
 import club.geekpie.techpie.notification.ClassReminderBridge
 import club.geekpie.techpie.notification.SpendingNotificationBridge
 import club.geekpie.techpie.wear.WearEngineBridge
+import club.geekpie.techpie.widgets.DeadlineWidgetsBridge
+import club.geekpie.techpie.widgets.HomeWidgetsBridge
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        applyResponsiveOrientation(resources.configuration)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        super.onCreate(savedInstanceState)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyResponsiveOrientation(newConfig)
+    }
+
+    private fun applyResponsiveOrientation(config: Configuration) {
+        val target = if (config.smallestScreenWidthDp < 600) {
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+        if (requestedOrientation != target) {
+            requestedOrientation = target
+        }
+    }
+
     private var pendingCalendarImport: PendingCalendarImport? = null
     private var pendingVpnConsent: PendingVpnConsent? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private var ecardWidgets: EcardWidgetBridge? = null
+    private var deadlineWidgets: DeadlineWidgetsBridge? = null
+    private var homeWidgets: HomeWidgetsBridge? = null
     private var ecardFeedback: EcardFeedback? = null
     private var spendingAlerts: SpendingNotificationBridge? = null
     private var bandBridge: BandBridge? = null
@@ -57,6 +88,12 @@ class MainActivity : FlutterActivity() {
             )
         }
         val messenger = flutterEngine.dartExecutor.binaryMessenger
+        deadlineWidgets = DeadlineWidgetsBridge(this, messenger).also {
+            it.capture(intent, notifyFlutter = false)
+        }
+        homeWidgets = HomeWidgetsBridge(this, messenger).also {
+            it.capture(intent, notifyFlutter = false)
+        }
         ecardWidgets = EcardWidgetBridge(this, messenger).also {
             it.capture(intent, notifyFlutter = false)
         }
@@ -65,6 +102,12 @@ class MainActivity : FlutterActivity() {
         spendingAlerts = SpendingNotificationBridge(this, messenger, activity = this)
         classReminders = ClassReminderBridge(this, messenger, activity = this)
         wearEngine = WearEngineBridge(this, messenger)
+        MethodChannel(messenger, PLATFORM_CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "shareFile" -> handleShareCampusFile(call, result)
+                else -> result.notImplemented()
+            }
+        }
 
         // Hand an ICS document to the system share sheet so a class-schedule
         // app that subscribes to text/calendar (Xiaoai's timetable among them)
@@ -172,6 +215,8 @@ class MainActivity : FlutterActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         ecardWidgets?.capture(intent, notifyFlutter = true)
+        deadlineWidgets?.capture(intent, notifyFlutter = true)
+        homeWidgets?.capture(intent, notifyFlutter = true)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
@@ -181,6 +226,10 @@ class MainActivity : FlutterActivity() {
         }
         ecardWidgets?.dispose()
         ecardWidgets = null
+        deadlineWidgets?.dispose()
+        deadlineWidgets = null
+        homeWidgets?.dispose()
+        homeWidgets = null
         ecardFeedback?.dispose()
         ecardFeedback = null
         spendingAlerts?.dispose()
@@ -327,8 +376,16 @@ class MainActivity : FlutterActivity() {
         grantResults: IntArray,
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 48293) spendingAlerts?.refreshSchedule()
         classReminders?.onRequestPermissionsResult(requestCode)
+        if (requestCode == 48293) spendingAlerts?.refreshSchedule()
+        if (requestCode == REQUEST_ISLAND_NOTIFICATION) {
+            if (grantResults.isNotEmpty() &&
+                grantResults.all { it == PackageManager.PERMISSION_GRANTED }
+            ) {
+                islandBridge?.onPermissionGranted()
+            }
+            return
+        }
 
         if (requestCode != REQUEST_CALENDAR_PERMISSIONS) return
 
@@ -466,7 +523,55 @@ class MainActivity : FlutterActivity() {
         val result: MethodChannel.Result,
     )
 
+    private fun handleShareCampusFile(
+        call: MethodCall,
+        result: MethodChannel.Result,
+    ) {
+        val scope = (call.argument<String>("scope") ?: "").trim()
+        val filename = (call.argument<String>("filename") ?: "").trim()
+        val mimeType = call.argument<String>("mimeType")?.trim()
+        if (!SCOPE_REGEX.matches(scope) ||
+            filename.isEmpty() ||
+            filename == "." ||
+            filename == ".." ||
+            filename.contains('/') ||
+            filename.contains('\\') ||
+            filename.contains("..")
+        ) {
+            result.error("invalid_file", "Invalid campus file arguments.", null)
+            return
+        }
+        try {
+            val root = java.io.File(cacheDir, "campus_files/$scope").canonicalFile
+            val file = java.io.File(root, filename).canonicalFile
+            if (!file.path.startsWith(root.path + java.io.File.separator) || !file.isFile) {
+                result.error("missing_file", "Campus file is unavailable.", null)
+                return
+            }
+            val uri = androidx.core.content.FileProvider.getUriForFile(
+                this,
+                "$packageName.fileProvider.com.crazecoder.openfile",
+                file,
+            )
+            val resolvedType = mimeType?.takeIf { it.isNotEmpty() }
+                ?: contentResolver.getType(uri)
+                ?: "application/octet-stream"
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = resolvedType
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = ClipData.newRawUri(filename, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(send, null))
+            result.success(null)
+        } catch (_: Exception) {
+            result.error("share_failed", "Cannot share file.", null)
+        }
+    }
+
     private companion object {
+        const val PLATFORM_CHANNEL = "techpie/platform"
+        val SCOPE_REGEX = Regex("^[a-z0-9_-]{1,32}$")
         const val CALENDAR_IMPORTER_CHANNEL = "techpie/calendar_importer"
         const val SHARE_CHANNEL = "techpie/share"
         const val ECARD_BIND_CHANNEL = "techpie/ecard_bind"

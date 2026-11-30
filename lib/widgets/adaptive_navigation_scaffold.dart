@@ -26,6 +26,10 @@ class AdaptiveNavigationScaffold extends StatefulWidget {
   /// Whether non-iOS app bars blur behind scrolling body content.
   static bool extendsBodyBehindAppBar() => !isIos() && !usesLegacyIosChrome();
 
+  /// Whether the page's primary vertical scroll view should attach to this
+  /// scaffold's outer [PrimaryScrollController] for large-title coordination.
+  static bool coordinatesPrimaryScroll() => isIos();
+
   /// Top content inset reserved below a blurred app bar on non-iOS platforms.
   static double contentTopInsetOf(
     BuildContext context, {
@@ -50,6 +54,14 @@ class AdaptiveNavigationScaffold extends StatefulWidget {
     required Widget Function() material,
   }) =>
       isIos() ? ios() : material();
+
+  /// Chooses between Apple (iOS + macOS) and Material chrome widgets while
+  /// keeping page code free of direct platform branches.
+  static Widget adaptiveAppleChrome({
+    required Widget Function() apple,
+    required Widget Function() material,
+  }) =>
+      isApplePlatform() ? apple() : material();
 
   /// Shows a platform-appropriate modal bottom sheet with matching grabber and
   /// top padding conventions.

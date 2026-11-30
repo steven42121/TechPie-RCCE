@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../utils/platform.dart';
 import '../utils/product_version.dart';
 
 /// Thrown when the check cannot produce an answer. The message is user-facing,
@@ -51,10 +54,13 @@ class UpdateService {
     // rather than failing, so the check carries its own deadline. Injectable so
     // a test does not have to wait one out.
     this.timeout = const Duration(seconds: 12),
-  }) : _client = client ?? http.Client();
+    Map<String, String>? environment,
+  }) : _client = client ?? http.Client(),
+       _environment = environment;
 
   final http.Client _client;
   final Duration timeout;
+  final Map<String, String>? _environment;
 
   /// Where updates come from: the fork that publishes the test builds.
   static const repository = 'steven42121/TechPie-RCCE';
@@ -94,6 +100,12 @@ class UpdateService {
   /// must not read like one. [currentRaw] is a version or build stamp; an
   /// unreadable one is an exception, never a silent "up to date".
   Future<ReleaseInfo?> checkForUpdate(String currentRaw) async {
+    if (kIsWeb ||
+        isMacOs() ||
+        (isLinux() &&
+            (_environment ?? Platform.environment).containsKey('FLATPAK_ID'))) {
+      return null;
+    }
     final current = _versionId(currentRaw);
     if (current == null) {
       throw UpdateCheckException('无法识别当前的版本号（$currentRaw）。');
@@ -186,7 +198,8 @@ class UpdateService {
     // difference — so the tag, which carries `+B`, is what names it then.
     // Stamps are already unique per build, so their title (when present) is
     // descriptive and never ambiguous.
-    final sameVersion = newest is ProductVersion &&
+    final sameVersion =
+        newest is ProductVersion &&
         current is ProductVersion &&
         newest.toString() == current.toString();
     return ReleaseInfo(
@@ -203,7 +216,8 @@ class UpdateService {
   /// reaches a dialog.
   static String _changelog(String body) {
     final match = _checksumBlock.firstMatch(body);
-    final changelog = (match == null ? body : body.substring(0, match.start)).trim();
+    final changelog = (match == null ? body : body.substring(0, match.start))
+        .trim();
     return changelog.isEmpty ? '（这个版本没有写更新说明。）' : changelog;
   }
 }

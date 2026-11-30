@@ -1,11 +1,13 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:techpie/services/update_service.dart';
 import 'package:techpie/utils/product_version.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   test('offers the published release when it is newer, without its checksums',
       () async {
     final requests = <http.BaseRequest>[];
@@ -240,6 +242,52 @@ void main() {
       () => unreachable.checkForUpdate('1.0.1'),
       throwsA(isA<UpdateCheckException>()),
     );
+  });
+
+  test('disables GitHub update prompts on macOS and Linux Flatpak', () async {
+    var networkCalls = 0;
+    final flatpakOrMacService = UpdateService(
+      environment: const {'FLATPAK_ID': 'club.geekpie.TechPie'},
+      client: _FakeClient((_) async {
+        networkCalls++;
+        return _jsonResponse({'tag_name': 'v9.9.9', 'name': 'v9.9.9', 'body': 'n'});
+      }),
+    );
+
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    try {
+      expect(
+        await flatpakOrMacService.checkForUpdate('1.0.1'),
+        isNull,
+      );
+      expect(networkCalls, 0);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    try {
+      expect(
+        await flatpakOrMacService.checkForUpdate('1.0.1'),
+        isNull,
+      );
+      expect(networkCalls, 0);
+
+      final nativeLinuxService = UpdateService(
+        environment: const {},
+        client: _FakeClient((_) async {
+          networkCalls++;
+          return _jsonResponse([{'tag_name': 'v9.9.9', 'name': 'v9.9.9', 'body': 'n'}]);
+        }),
+      );
+      final release = await nativeLinuxService.checkForUpdate(
+        '1.0.1',
+      );
+      expect(release?.name, 'v9.9.9');
+      expect(networkCalls, 1);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 }
 

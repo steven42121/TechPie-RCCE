@@ -4,7 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../services/service_provider.dart';
+import 'adaptive_alert_dialog.dart';
 import 'adaptive_button.dart';
+import 'design_system/tp_brand_mark.dart';
+import 'experience_plan_notice.dart';
 
 const privacyPolicyUrl = 'https://techpie.geekpie.club/privacy';
 
@@ -41,9 +44,30 @@ class _PrivacyGateState extends State<PrivacyGate> {
 
   @override
   Widget build(BuildContext context) {
-    final storage = ServiceProvider.of(context).storageService;
-    if (storage.privacyAccepted) return widget.child;
-    return PrivacyConsentPage(onAccept: _accept);
+    final services = ServiceProvider.of(context);
+    if (!services.storageService.privacyAccepted) {
+      return PrivacyConsentPage(onAccept: _accept);
+    }
+    final metrics = services.telemetry;
+    if (metrics == null) return widget.child;
+    return ListenableBuilder(
+      listenable: metrics,
+      child: widget.child,
+      builder: (context, child) {
+        if (metrics.hasDecision) return child!;
+        // Keep deep links and Home behind the decision, including after upgrades.
+        return Scaffold(
+          body: Stack(
+            children: [
+              const ModalBarrier(dismissible: false, color: Colors.black26),
+              SafeArea(
+                child: ExperiencePlanNotice(onDecision: metrics.setEnabled),
+              ),
+            ],
+          ),
+        );
+      },
+    );
   }
 }
 
@@ -66,21 +90,15 @@ class PrivacyConsentPage extends StatelessWidget {
   /// go on, and let them change their mind.
   void _explainDecline(BuildContext context) {
     unawaited(
-      showDialog<void>(
+      showAdaptiveAlertDialog<void>(
         context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('需要你的同意'),
-          content: const Text(
+        title: '需要你的同意',
+        message:
             '不同意隐私政策时，TechPie 无法连接校园服务，也就无法提供课表、作业和校园卡功能。'
             '你仍然可以随时重新打开应用并选择同意。',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('知道了'),
-            ),
-          ],
-        ),
+        actions: const [
+          AdaptiveAlertAction<void>(label: '知道了', isDefault: true),
+        ],
       ),
     );
   }
@@ -92,6 +110,14 @@ class PrivacyConsentPage extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        TpBrandLockup(
+          key: const ValueKey('privacy.brand-lockup'),
+          markSize: compact ? 28 : 38,
+          markVariant: TpBrandMarkVariant.badge,
+          wordmarkSize: compact ? 17.5 : 22,
+          showSubtitle: false,
+        ),
+        SizedBox(height: compact ? 14 : 20),
         Text('隐私政策', style: theme.textTheme.titleLarge),
         const SizedBox(height: 12),
         Text(
@@ -200,7 +226,9 @@ class PrivacyNotice extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Wrap(
-      alignment: alignment == TextAlign.center ? WrapAlignment.center : WrapAlignment.start,
+      alignment: alignment == TextAlign.center
+          ? WrapAlignment.center
+          : WrapAlignment.start,
       children: [
         Text(
           '登录即表示你已阅读并同意',

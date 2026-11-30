@@ -2,30 +2,37 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../services/auth_service.dart';
 import '../services/elrc_client.dart';
 import '../services/service_provider.dart';
 import '../services/third_party_auth_service.dart';
+import '../services/usage_telemetry.dart';
 import '../theme/theme.dart';
+import '../utils/platform.dart';
 import '../widgets/adaptive_button.dart';
+import '../widgets/adaptive_feedback.dart';
 import '../widgets/adaptive_navigation_scaffold.dart';
 import '../widgets/adaptive_page_navigation.dart';
 import '../widgets/app_shell/app_shell_metrics.dart';
+import '../widgets/blurred_app_bar.dart';
 import '../widgets/design_system/design_system.dart';
 import '../widgets/ios/ios_native_navigation_bar.dart';
+import '../widgets/page_refresh.dart';
 import 'campus_session_handle.dart';
 import 'elrc_player_page.dart';
 
 class ElrcRecordingsPage extends StatefulWidget {
-  const ElrcRecordingsPage({super.key});
+  const ElrcRecordingsPage({super.key, this.visit});
+  final UsageVisit? visit;
 
   @override
   State<ElrcRecordingsPage> createState() => _ElrcRecordingsPageState();
 }
 
-class _ElrcRecordingsPageState extends State<ElrcRecordingsPage> {
+class _ElrcRecordingsPageState extends State<ElrcRecordingsPage> with WidgetsBindingObserver {
   static final _reviewUri = Uri.parse(
     'https://elrc.shanghaitech.edu.cn/learn/videoreview?type=1',
   );
@@ -42,7 +49,18 @@ class _ElrcRecordingsPageState extends State<ElrcRecordingsPage> {
   ElrcCourse? _selectedCourse;
   List<ElrcLesson>? _lessons;
   String _searchQuery = '';
-  String? _error;
+  UsageVisit? _visit;
+  UsageTelemetry? _telemetry;
+  bool _backgrounded = false;
+  bool _routeVisible = true;
+  bool _playingLesson = false;
+  bool? _visitVisible;
+  String? _visibleError;
+  String? get _error => _visibleError;
+  set _error(String? value) {
+    if (value != null) _visit?.recordingError();
+    _visibleError = value;
+  }
   Uri? _activeUri;
   int _request = 0;
   bool _starting = true;
@@ -58,16 +76,18 @@ class _ElrcRecordingsPageState extends State<ElrcRecordingsPage> {
   String? _bindingOwner;
   bool _campusAttempted = false;
 
-  bool get _supported =>
-      !kIsWeb &&
-      (defaultTargetPlatform == TargetPlatform.iOS ||
-          defaultTargetPlatform == TargetPlatform.android);
+  bool get _supportsEmbeddedPlayback =>
+      isApplePlatform() || isAndroid() || isOhos();
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_tpAuth != null) return;
     final services = ServiceProvider.of(context);
+    _telemetry = services.telemetry;
+    _routeVisible = (ModalRoute.isCurrentOf(context) ?? true) && TickerMode.valuesOf(context).enabled;
+    _updateVisit();
+    if (_tpAuth != null) return;
+    WidgetsBinding.instance.addObserver(this);
     _tpAuth = services.thirdPartyAuthService;
     _auth = services.authService;
     _primaryUserId = _auth!.session?.userId;
@@ -79,7 +99,7 @@ class _ElrcRecordingsPageState extends State<ElrcRecordingsPage> {
     }
     _bindingOwner = _tpAuth!.campusWebSession.owner;
     _tpAuth!.addListener(_bindingChanged);
-    if (_supported) unawaited(_prepare());
+    if (_supportsEmbeddedPlayback) unawaited(_prepare());
   }
 
   bool get _authorized =>
@@ -120,7 +140,23 @@ class _ElrcRecordingsPageState extends State<ElrcRecordingsPage> {
       _starting = true;
       _webVisible = false;
     });
-    if (_supported) unawaited(_prepare());
+    if (_supportsEmbeddedPlayback) unawaited(_prepare());
+  }
+
+  Future<void> _openInBrowser() async {
+    try {
+      if (await launchUrl(_reviewUri, mode: LaunchMode.externalApplication)) {
+        return;
+      }
+    } on Exception catch (error) {
+      _trace('could not launch the browser: ${error.runtimeType}');
+    }
+    if (!mounted) return;
+    showAdaptiveFeedback(
+      context: context,
+      message: '无法启动浏览器，请重试',
+      style: AdaptiveFeedbackStyle.error,
+    );
   }
 
   Future<void> _writeCampusSession(WebViewController controller) async {
@@ -420,6 +456,7 @@ class _ElrcRecordingsPageState extends State<ElrcRecordingsPage> {
       }
       setState(() {
         _courses = courses;
+        if (courses.isNotEmpty) _visit?.recordingReady();
         _selectedCourse = null;
         _lessons = null;
       });
@@ -485,11 +522,13 @@ class _ElrcRecordingsPageState extends State<ElrcRecordingsPage> {
       final sources = await client.sources(course, lesson);
       if (!mounted || request != _request) return;
       setState(() => _busy = false);
-      // Playback is immersive, so it covers the tab bar.
+      // The player covers the tab bar but belongs to the same recording visit.
+      _playingLesson = true;
       await pushAdaptivePage<void>(
         context,
         rootNavigator: true,
         builder: (_) => ElrcPlayerPage(
+          onPlaybackError: () => _visit?.recordingError(),
           courseName: course.name,
           lessonTitle: lesson.title,
           referer: course.referer,
@@ -506,6 +545,7 @@ class _ElrcRecordingsPageState extends State<ElrcRecordingsPage> {
       if (!mounted || request != _request) return;
       setState(() => _error = '播放地址加载失败');
     } finally {
+      _playingLesson = false;
       if (mounted && request == _request) setState(() => _busy = false);
     }
   }
@@ -520,32 +560,48 @@ class _ElrcRecordingsPageState extends State<ElrcRecordingsPage> {
     });
   }
 
+  Future<void> _refreshCourses() => _sessionReloadRequired
+      ? _openLogin()
+      : _courses == null
+          ? _reloadReview()
+          : _loadCourses();
+
+  Future<void> _refreshLessons(ElrcCourse course) =>
+      _sessionReloadRequired ? _openLogin() : _loadLessons(course);
+
   void _retryCourses() {
-    unawaited(
-      _sessionReloadRequired
-          ? _openLogin()
-          : _courses == null
-              ? _reloadReview()
-              : _loadCourses(),
-    );
+    unawaited(_refreshCourses());
   }
 
   void _retryLessons(ElrcCourse course) {
-    unawaited(
-      _sessionReloadRequired ? _openLogin() : _loadLessons(course),
-    );
+    unawaited(_refreshLessons(course));
   }
 
   String _courseSubtitle(ElrcCourse course) {
-    final parts = <String>[
-      if (course.courseNo != null && course.courseNo!.isNotEmpty)
-        course.courseNo!,
-      if (course.schoolYear != null && course.schoolYear!.isNotEmpty)
-        course.semester != null && course.semester!.isNotEmpty
-            ? '${course.schoolYear} · ${course.semester}'
-            : course.schoolYear!,
-      if (course.description.isNotEmpty) course.description,
+    final descriptionParts = [
+      for (final raw in course.description.split('·'))
+        if (raw.trim().isNotEmpty) raw.trim(),
     ];
+    final seen = <String>{};
+    final parts = <String>[];
+    void addUnique(String? value) {
+      final trimmed = value?.trim() ?? '';
+      if (trimmed.isEmpty || !seen.add(trimmed)) return;
+      parts.add(trimmed);
+    }
+
+    addUnique(course.courseNo);
+    for (final part in descriptionParts) {
+      addUnique(part);
+    }
+    final year = course.schoolYear?.trim() ?? '';
+    final sem = course.semester?.trim() ?? '';
+    final hasYearInDesc = year.isNotEmpty &&
+        descriptionParts.any((part) => part.contains(year));
+    if (!hasYearInDesc) {
+      if (year.isNotEmpty) addUnique(year);
+      if (sem.isNotEmpty) addUnique(sem);
+    }
     return parts.join(' · ');
   }
 
@@ -650,12 +706,27 @@ class _ElrcRecordingsPageState extends State<ElrcRecordingsPage> {
       );
 
   Widget _content(TpColors colors) {
-    if (!_supported) {
+    if (isDesktop() && !isMacOs()) {
       return _stateCard(
         colors,
-        icon: TpIcons.smartphone,
-        title: '请在 iPhone 或 Android 手机中观看录播',
-        subtitle: '课程录播依赖移动端嵌入式鉴权与视频播放组件。',
+        icon: TpIcons.recordings,
+        title: '在浏览器中观看录播',
+        subtitle: '通过学校的课程录播网站登录并播放课程。',
+        action: AdaptiveButton(
+          onPressed: _openInBrowser,
+          icon: TpIcons.externalLink,
+          sfSymbol: 'arrow.up.right.square',
+          label: '前往课程录播网站',
+          role: AdaptiveButtonRole.prominent,
+          height: 44,
+        ),
+      );
+    }
+    if (!_supportsEmbeddedPlayback) {
+      return _stateCard(
+        colors,
+        icon: TpIcons.recordings,
+        title: '当前平台暂不支持课程录播',
       );
     }
     if (_error != null && _courses == null && !_webVisible) {
@@ -714,14 +785,16 @@ class _ElrcRecordingsPageState extends State<ElrcRecordingsPage> {
       }
 
       final meta = _courseSubtitle(selectedCourse);
-      return ListView(
-        padding: EdgeInsets.fromLTRB(
-          TpTokens.pageHorizontalPadding,
-          TpTokens.space3,
-          TpTokens.pageHorizontalPadding,
-          AppShellMetrics.bottomContentPaddingOf(context),
-        ),
-        children: [
+      return PageRefreshIndicator(
+        onRefresh: () => _refreshLessons(selectedCourse),
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(
+            TpTokens.pageHorizontalPadding,
+            TpTokens.space3,
+            TpTokens.pageHorizontalPadding,
+            AppShellMetrics.bottomContentPaddingOf(context),
+          ),
+          children: [
           TpPageBody(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -801,6 +874,7 @@ class _ElrcRecordingsPageState extends State<ElrcRecordingsPage> {
             ),
           ),
         ],
+      ),
       );
     }
 
@@ -826,15 +900,31 @@ class _ElrcRecordingsPageState extends State<ElrcRecordingsPage> {
         colors,
         icon: TpIcons.recordings,
         title: '当前账号暂无课程录播',
-        subtitle: '如果切换过校园账号或登录已失效，请尝试重新登录。',
-        action: AdaptiveButton(
-          onPressed: _openLogin,
-          icon: TpIcons.login,
-          sfSymbol: 'person.crop.circle',
-          label: '重新登录',
-          role: AdaptiveButtonRole.prominent,
-          height: 44,
-          width: 200,
+        subtitle: '如果切换过校园账号或登录已失效，请刷新列表或重新登录。',
+        action: Wrap(
+          spacing: TpTokens.space3,
+          runSpacing: TpTokens.space2,
+          alignment: WrapAlignment.center,
+          children: [
+            AdaptiveButton(
+              onPressed: _busy ? null : _retryCourses,
+              icon: TpIcons.refresh,
+              sfSymbol: 'arrow.clockwise',
+              label: '刷新列表',
+              role: AdaptiveButtonRole.standard,
+              height: 44,
+              width: 140,
+            ),
+            AdaptiveButton(
+              onPressed: _openLogin,
+              icon: TpIcons.login,
+              sfSymbol: 'person.crop.circle',
+              label: '重新登录',
+              role: AdaptiveButtonRole.prominent,
+              height: 44,
+              width: 140,
+            ),
+          ],
         ),
       );
     }
@@ -848,15 +938,17 @@ class _ElrcRecordingsPageState extends State<ElrcRecordingsPage> {
                 (course.courseNo?.toLowerCase().contains(q) ?? false);
           }).toList();
 
-    return ListView(
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: EdgeInsets.fromLTRB(
-        TpTokens.pageHorizontalPadding,
-        TpTokens.space3,
-        TpTokens.pageHorizontalPadding,
-        AppShellMetrics.bottomContentPaddingOf(context),
-      ),
-      children: [
+    return PageRefreshIndicator(
+      onRefresh: _refreshCourses,
+      child: ListView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: EdgeInsets.fromLTRB(
+          TpTokens.pageHorizontalPadding,
+          TpTokens.space3,
+          TpTokens.pageHorizontalPadding,
+          AppShellMetrics.bottomContentPaddingOf(context),
+        ),
+        children: [
         TpPageBody(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -941,11 +1033,37 @@ class _ElrcRecordingsPageState extends State<ElrcRecordingsPage> {
           ),
         ),
       ],
+    ),
     );
+  }
+
+  void _updateVisit() {
+    final visible = (_routeVisible || _playingLesson) && !_backgrounded;
+    if (visible == _visitVisible) return;
+    final first = _visitVisible == null;
+    _visitVisible = visible;
+    if (first) _visit = widget.visit;
+    if (visible) {
+      _visit ??= _telemetry?.beginRecording();
+      if (_courses?.isNotEmpty == true) _visit?.recordingReady();
+      if (_error != null) _visit?.recordingError();
+    } else {
+      _visit?.recordingExit();
+      _visit = null;
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive) return;
+    _backgrounded = state != AppLifecycleState.resumed;
+    _updateVisit();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _visit?.recordingExit();
     _searchCtrl.dispose();
     _auth?.removeListener(_primaryAccountChanged);
     _request++;
@@ -984,7 +1102,7 @@ class _ElrcRecordingsPageState extends State<ElrcRecordingsPage> {
               ),
             ],
             trailingItems: [
-              if (_supported && !_webVisible && !_starting)
+              if (_supportsEmbeddedPlayback && !_webVisible && !_starting)
                 IosNativeNavigationBarItem(
                   id: 'refresh',
                   sfSymbol: 'arrow.clockwise',
@@ -1008,7 +1126,7 @@ class _ElrcRecordingsPageState extends State<ElrcRecordingsPage> {
               }
             },
           ),
-          material: () => AppBar(
+          material: () => BlurredAppBar(
             automaticallyImplyLeading: _selectedCourse == null,
             leading: _selectedCourse == null
                 ? null
@@ -1023,7 +1141,7 @@ class _ElrcRecordingsPageState extends State<ElrcRecordingsPage> {
               overflow: TextOverflow.ellipsis,
             ),
             actions: [
-              if (_supported && !_webVisible && !_starting)
+              if (_supportsEmbeddedPlayback && !_webVisible && !_starting)
                 IconButton(
                   tooltip: '刷新',
                   onPressed: _busy
@@ -1041,13 +1159,26 @@ class _ElrcRecordingsPageState extends State<ElrcRecordingsPage> {
           bottom: false,
           child: Stack(
             children: [
-              Positioned.fill(child: _content(colors)),
-              if (_controller != null)
+              if (_controller case final controller?)
                 Positioned.fill(
+                  // macOS may suspend an offstage WKWebView during async fetches.
                   child: Offstage(
-                    offstage: !_webVisible,
-                    child: WebViewWidget(controller: _controller!),
+                    offstage: !_webVisible && !isMacOs(),
+                    child: ExcludeFocus(
+                      excluding: !_webVisible,
+                      child: IgnorePointer(
+                        ignoring: !_webVisible,
+                        child: ExcludeSemantics(
+                          excluding: !_webVisible,
+                          child: WebViewWidget(controller: controller),
+                        ),
+                      ),
+                    ),
                   ),
+                ),
+              if (!_webVisible || _controller == null)
+                Positioned.fill(
+                  child: ColoredBox(color: colors.canvas, child: _content(colors)),
                 ),
               if (_busy &&
                   (_courses != null || _lessons != null) &&

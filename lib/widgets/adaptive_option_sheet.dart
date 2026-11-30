@@ -1,5 +1,4 @@
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/theme.dart';
@@ -55,7 +54,7 @@ Future<T?> showAdaptiveOptionSheet<T>({
     );
   }
 
-  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.macOS) {
+  if (usesMacOsNativeControls()) {
     return showDialog<T>(
       context: context,
       builder: (dialogContext) {

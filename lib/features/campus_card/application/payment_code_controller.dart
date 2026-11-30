@@ -390,9 +390,11 @@ final class PaymentCodeExperienceController {
       if (epoch != _brightnessEpoch) return;
       try {
         if (_entered && _maximizeBrightness) {
-          await _brightness.current().timeout(const Duration(seconds: 2));
-          if (epoch != _brightnessEpoch) return;
           _brightnessTouched = true;
+          await _brightness.current().timeout(const Duration(seconds: 2));
+          if (epoch != _brightnessEpoch || !_entered || !_maximizeBrightness) {
+            return;
+          }
           final pending = _brightness.set(1);
           unawaited(
             pending.then<void>(
@@ -409,7 +411,9 @@ final class PaymentCodeExperienceController {
           await pending.timeout(const Duration(seconds: 2));
         } else if (_brightnessTouched) {
           await _brightness.restore().timeout(const Duration(seconds: 2));
-          _brightnessTouched = false;
+          if (epoch == _brightnessEpoch && (!_entered || !_maximizeBrightness)) {
+            _brightnessTouched = false;
+          }
         }
       } catch (_) {
         // Optional brightness changes never interrupt payment or navigation.

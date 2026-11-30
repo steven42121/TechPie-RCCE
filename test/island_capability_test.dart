@@ -16,7 +16,7 @@ void main() {
         'liveUpdateGranted': liveUpdateGranted,
       })!;
 
-  test('HyperOS label requires backend, device support, and grant to agree', () {
+  test('HyperOS label requires capability and grant to agree', () {
     expect(
       capability(
         backend: 'hyper_island',
@@ -37,7 +37,10 @@ void main() {
 
   test('live updates and plain notifications keep their own labels', () {
     expect(
-      capability(backend: 'live_update', liveUpdateGranted: true).displayBackend,
+      capability(
+        backend: 'live_update',
+        liveUpdateGranted: true,
+      ).displayBackend,
       'live_update',
     );
     expect(capability(backend: 'plain').displayBackend, 'plain');

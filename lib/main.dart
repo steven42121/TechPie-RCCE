@@ -1,21 +1,30 @@
 import 'dart:async';
 
 import 'package:cupertino_native_better/cupertino_native_better.dart';
-import 'package:desktop_webview_window/desktop_webview_window.dart' show runWebViewTitleBarWidget;
+import 'package:desktop_webview_window/desktop_webview_window.dart'
+    show runWebViewTitleBarWidget;
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:techpie/utils/platform.dart';
 
-import 'background_refresh.dart';
+import 'background_refresh.dart' show runBackgroundRefresh;
 import 'features/campus_card/app/app_providers.dart';
+import 'island_background_refresh.dart';
 import 'models/third_party_account.dart';
+import 'services/academic_certificate_service.dart';
 import 'services/assignment_service.dart';
 import 'services/auth_service.dart';
 import 'services/background_refresher.dart';
+import 'services/campus/campus_clients.dart';
+import 'services/campus/campus_file_share.dart';
 import 'services/campus_card_service.dart';
 import 'services/class_reminder_service.dart';
+import 'services/course_catalog_service.dart';
 import 'services/deadline_reminder_service.dart';
 import 'services/deadline_widget_service.dart';
 import 'services/debug_logger.dart';
@@ -23,22 +32,31 @@ import 'services/ecard_bind_service.dart';
 import 'services/ecard_widget_service.dart';
 import 'services/egate_app_service.dart';
 import 'services/glance_settings_service.dart';
+import 'services/grade_service.dart';
+import 'services/holiday_travel_service.dart';
+import 'services/home_widgets_service.dart';
 import 'services/http_client.dart';
 import 'services/ids/ids_client.dart';
 import 'services/island_service.dart';
 import 'services/keep_alive_service.dart';
 import 'services/oa_gym_service.dart';
+import 'services/pnp_minor_service.dart';
 import 'services/schedule_service.dart';
 import 'services/screen_form_factor_service.dart';
 import 'services/service_provider.dart';
 import 'services/spending_alert_service.dart';
+import 'services/spotlight_service.dart';
+import 'services/startup_trace.dart';
 import 'services/storage_service.dart';
 import 'services/student_allowance_service.dart';
+import 'services/student_leave_service.dart';
+import 'services/study_plan_service.dart';
 import 'services/sync_service.dart';
 import 'services/theme_service.dart';
 import 'services/third_party_auth_service.dart';
 import 'services/uni_auth_service.dart';
 import 'services/update_service.dart';
+import 'services/usage_telemetry.dart';
 import 'services/wear/android_wear_transport.dart';
 import 'services/wear/techpie_wear_data_source.dart';
 import 'services/wear/wear_engine_service.dart';
@@ -60,14 +78,21 @@ Future<void> islandTimelineRebuild() => runIslandTimelineRebuild();
 Future<void> spendingBackgroundRefresh() => runSpendingBackgroundRefresh();
 
 void main(List<String> args) async {
+  StartupTrace.mark('main');
   // If this Flutter engine is a desktop_webview_window title bar (secondary
   // engine inside the webview popup), render the navigation controls and
   // return early — do not start the full TechPie app.
   if (runWebViewTitleBarWidget(args)) return;
 
   WidgetsFlutterBinding.ensureInitialized();
+  StartupTrace.mark('binding');
   await initializePlatformCapabilities();
+  StartupTrace.mark('platform_capabilities');
+  if (isAndroid()) {
+    unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
+  }
   await initializeCampusUserAgent();
+  StartupTrace.mark('campus_user_agent');
   // OHOS white-screen probe disabled to speed up startup. Re-enable by
   // restoring the runApp(_BootProbe...) calls and wrapping init in try/catch.
   // runApp(const _BootProbe(message: '启动中…'));
@@ -85,20 +110,40 @@ void main(List<String> args) async {
   // }
 
   final prefs = await SharedPreferences.getInstance();
+  StartupTrace.mark('preferences');
   await _realMain(prefs);
 }
 
 Future<void> _realMain(SharedPreferences prefs) async {
+  StartupTrace.mark('real_main');
   final storageService = StorageService(prefs);
   await storageService.migrateLegacyDefaultColorScheme();
+  StartupTrace.mark('color_scheme_migration');
+  final package = await PackageInfo.fromPlatform();
+  StartupTrace.mark('package_info');
+  const collector = String.fromEnvironment(
+    'TECHPIE_TELEMETRY_URL',
+    defaultValue: 'https://techpie.services.geekpie.club/api/telemetry',
+  );
+  final telemetry = UsageTelemetry(
+    prefs,
+    endpoint: Uri.parse(collector),
+    version: package.buildNumber.isEmpty
+        ? package.version
+        : '${package.version}+${package.buildNumber}',
+    platform: kIsWeb ? 'web' : defaultTargetPlatform.name.toLowerCase(),
+    existingInstall: storageService.privacyAccepted,
+  );
+  StartupTrace.mark('telemetry_constructed');
   final configuredProxy = supportsInAppProxy() && storageService.appProxyEnabled
       ? normalizeAppProxy(storageService.appProxyUrl)
       : '';
   final activeProxy = isValidAppProxy(configuredProxy) ? configuredProxy : '';
   configureAppProxy(activeProxy);
+  final debugLogger = DebugLogger()
+    ..enabled = storageService.effectiveDiagnosticsEnabled;
   final screenFormFactorService = ScreenFormFactorService();
   final glanceSettings = GlanceSettings(storageService);
-  final debugLogger = DebugLogger()..enabled = storageService.debugMode;
   final httpClient = LoggingHttpClient(debugLogger);
   final uniAuthService = UniAuthService(
     logger: debugLogger,
@@ -111,7 +156,10 @@ Future<void> _realMain(SharedPreferences prefs) async {
     logger: debugLogger,
   );
   final themeService = ThemeService(storageService);
-  final campusCardService = CampusCardService(debugLogger: debugLogger, storage: storageService);
+  final campusCardService = CampusCardService(
+    debugLogger: debugLogger,
+    storage: storageService,
+  );
   final ecardBindService = EcardBindService();
   final ecardWidgetService = EcardWidgetService();
   final thirdPartyAuthService = ThirdPartyAuthService(
@@ -119,23 +167,32 @@ Future<void> _realMain(SharedPreferences prefs) async {
     httpClient,
     idsClient: IdsClient(logger: debugLogger),
   );
+  final campusClients = CampusClients(
+    authService,
+    thirdPartyAuthService,
+    storage: storageService,
+    onAccountChanged: () => unawaited(CampusFileShare.clearScopedFiles()),
+  );
   final scheduleService = ScheduleService(
     storageService,
     httpClient,
     authService,
     thirdPartyAuthService,
+    eamsQueue: campusClients.eams.queue,
   );
   final oaGymService = OaGymService(
     authService,
     storageService,
     thirdPartyAuthService,
   );
-  final egateAppService = EgateAppService(
-    authService,
+  final egateAppService = EgateAppService.withClient(
+    campusClients.emap,
     storageService,
-    thirdPartyAuthService,
+    Listenable.merge([authService, thirdPartyAuthService]),
+    () => thirdPartyAuthService.idsStudentId,
   );
-  final isApple = !kIsWeb &&
+  final isApple =
+      !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.iOS ||
           defaultTargetPlatform == TargetPlatform.macOS);
   final assignmentService = AssignmentService(
@@ -144,6 +201,7 @@ Future<void> _realMain(SharedPreferences prefs) async {
     authService,
     thirdPartyAuthService,
     scheduleService,
+    blackboardDeadlines: () => campusClients.blackboard.deadlines(),
     syncReminders: isApple,
   );
   final wearSource = isAndroid()
@@ -164,16 +222,34 @@ Future<void> _realMain(SharedPreferences prefs) async {
           offlineCredential: wearSource.offlineCredential,
           adoptCurrentSchedule: wearSource.adoptCurrentSchedule,
         );
-  final deadlineWidgetService = !kIsWeb &&
-          (defaultTargetPlatform == TargetPlatform.linux ||
-              defaultTargetPlatform == TargetPlatform.iOS ||
-              defaultTargetPlatform == TargetPlatform.macOS)
-      ? DeadlineWidgetService(
-          assignmentService,
-          enabled: storageService.deadlineWidgetsEnabled,
-        )
+  final islandService = IslandService(
+    storageService,
+    scheduleService,
+    assignmentService,
+  );
+  final classReminderService = ClassReminderService(
+    storageService,
+    authService,
+    scheduleService,
+    assignmentService,
+  );
+  final deadlineWidgetService = DeadlineWidgetService(
+    assignmentService,
+    enabled:
+        kIsWeb ||
+        defaultTargetPlatform != TargetPlatform.linux ||
+        storageService.deadlineWidgetsEnabled,
+  );
+  final homeWidgetsService = HomeWidgetsService(
+    storageService,
+    scheduleService,
+    assignmentService,
+    campusCardService,
+  );
+  final deadlineReminderService = isApple
+      ? DeadlineReminderService(assignmentService)
       : null;
-  final deadlineReminderService = isApple ? DeadlineReminderService(assignmentService) : null;
+  final spotlightService = SpotlightService();
   final syncService = SyncService(
     authService,
     thirdPartyAuthService,
@@ -185,14 +261,6 @@ Future<void> _realMain(SharedPreferences prefs) async {
   // It talks to GitHub rather than our backend, so it keeps its own client
   // instead of the logging one the API services share.
   final updateService = UpdateService();
-  final islandService = IslandService(
-    storageService,
-    scheduleService,
-    assignmentService,
-  );
-  final classReminderService = ClassReminderService(
-    storageService, authService, scheduleService, assignmentService,
-  );
   final spendingAlertService = SpendingAlertService(storageService);
   final keepAliveService = KeepAliveService(storageService);
 
@@ -204,12 +272,19 @@ Future<void> _realMain(SharedPreferences prefs) async {
         }),
       );
     }
-    // Third-party bindings persist across logouts — they will be used by the
-    // sync system. Only clear ephemeral state.
-    await classReminderService.clearOnLogout();
-    await assignmentService.clearCache();
+    // Reset local cloud-sync key/state so another user never inherits them.
+    await syncService.clearLocalStateOnLogout();
+    // Queue Reminder reverts before clearing _remoteAssignments!
     await assignmentService.clearAllOverrides();
+    await assignmentService.clearCache();
+    scheduleService.clearOnLogout();
+    await storageService.clearCampusCaches();
+    await islandService.clearOnLogout();
+    await classReminderService.clearOnLogout();
+    debugLogger.clear();
+    await CampusFileShare.clearScopedFiles();
     oaGymService.clearSession();
+    await homeWidgetsService.clearSchedule();
     await thirdPartyAuthService.campusWebSession.prepare();
   };
 
@@ -225,9 +300,15 @@ Future<void> _realMain(SharedPreferences prefs) async {
   thirdPartyAuthService.onUnbind = syncService.recordTombstone;
 
   // Cloud-sync pull hook: after a fresh SSO login, pull cloud bindings onto
-  // this device (or surface the master-password restore prompt).
+  // this device (or probe Casdoor and surface the master-password restore prompt).
   authService.onLogin = () async {
-    if (!syncService.enabled) return;
+    telemetry.firstLogin();
+    if (!syncService.enabled) {
+      try {
+        await syncService.probeRemoteBackup();
+      } catch (_) {}
+      return;
+    }
     try {
       await syncService.pull();
     } on NeedMasterPassword {
@@ -235,26 +316,51 @@ Future<void> _realMain(SharedPreferences prefs) async {
     } catch (_) {}
   };
 
-  // Boot timings, debug only: this is exactly what the splash waits for. Work
-  // that the first frame does not need belongs after `runApp` below.
-  final bootWatch = Stopwatch()..start();
-  void bootMark(String phase) {
-    if (!kDebugMode) return;
-    debugPrint('[BOOT] $phase ${bootWatch.elapsedMilliseconds}ms');
-  }
-
-  bootMark('services built');
+  // Boot timings are opt-in (`--dart-define=BOOT_TRACE=true`); the marks are
+  // compiled in but cost a constant check in normal builds.
+  StartupTrace.mark('services_built');
 
   // -- Boot critical path: local I/O only --
   // Hydrate everything from caches so the first frame paints with data.
+  thirdPartyAuthService.armDeferredHydration();
   await authService.loadSession();
-  await thirdPartyAuthService.initialize();
+  StartupTrace.mark('auth_session');
+  await thirdPartyAuthService.initializeCritical();
+  StartupTrace.mark('third_party_critical');
+  // Identity ordering: webview pages may read the owner as soon as they are
+  // reachable, so attach before runApp. This only registers listeners and
+  // triggers prefs/native WebView cleanup; it does not read secure storage.
   thirdPartyAuthService.campusWebSession.attachAuth(authService);
+  StartupTrace.mark('web_session_attach');
   assignmentService.loadCached();
+  StartupTrace.mark('assignment_cache');
   await scheduleService.loadCachedData();
+  StartupTrace.mark('schedule_cache');
+
+  // Register widget deep-link / shortcut channel handlers before runApp so a
+  // cold launch from Payment Code does not flash Home before navigating; this
+  // performs zero secure-storage reads.
+  if (isIos() ||
+      (!kIsWeb && defaultTargetPlatform == TargetPlatform.macOS) ||
+      isAndroid() ||
+      isOhos()) {
+    ecardWidgetService.initialize();
+    StartupTrace.mark('ecard_widget_init');
+  }
+  if (isApple ||
+      isAndroid() ||
+      (!kIsWeb && defaultTargetPlatform == TargetPlatform.linux)) {
+    deadlineWidgetService.initializeRoutes();
+    StartupTrace.mark('deadline_widget_routes');
+  }
+  if (spotlightService.enabled) {
+    spotlightService.initialize();
+    StartupTrace.mark('spotlight_init');
+  }
 
   runApp(
     TechPieApp(
+      telemetry: telemetry,
       authService: authService,
       debugLogger: debugLogger,
       storageService: storageService,
@@ -267,65 +373,125 @@ Future<void> _realMain(SharedPreferences prefs) async {
       uniAuthService: uniAuthService,
       syncService: syncService,
       updateService: updateService,
+      campusClients: campusClients,
       campusCardService: campusCardService,
       ecardBindService: ecardBindService,
       ecardWidgetService: ecardWidgetService,
       wearEngineService: wearEngineService,
       deadlineWidgetService: deadlineWidgetService,
+      homeWidgetsService: homeWidgetsService,
       deadlineReminderService: deadlineReminderService,
       spendingAlertService: spendingAlertService,
       keepAliveService: keepAliveService,
       screenFormFactorService: screenFormFactorService,
       glanceSettings: glanceSettings,
+      spotlightService: spotlightService,
       islandService: islandService,
       classReminderService: classReminderService,
     ),
   );
 
-  // The gate starts on the full app until the native screen probe answers;
-  // deliberately not awaited so it cannot delay the first frame.
+  StartupTrace.mark('run_app');
   unawaited(screenFormFactorService.initialize());
+  var deferredBootStarted = false;
+  void startDeferredBootWork() {
+    if (deferredBootStarted) return;
+    deferredBootStarted = true;
+    StartupTrace.mark('deferred_boot_start');
+    // Everything below can touch secure storage or platform channels. Start
+    // it only after the first frame has actually been rasterized, so the
+    // pre-raster secure I/O is exactly the four critical reads above.
+    unawaited(thirdPartyAuthService.hydrateDeferred());
 
-  bootMark('cached data ready');
-  deadlineWidgetService?.initialize();
+    spendingAlertService.start(authService, campusCardService);
+    StartupTrace.mark('spending_alert_start');
+    if (isApple ||
+        isAndroid() ||
+        (!kIsWeb && defaultTargetPlatform == TargetPlatform.linux)) {
+      deadlineWidgetService.initialize();
+      StartupTrace.mark('deadline_widget_init');
+    }
+    if (homeWidgetsService.enabled) {
+      homeWidgetsService.initialize();
+      StartupTrace.mark('home_widgets_init');
+    }
 
-  islandService.start();
-  classReminderService.start();
-  oaGymService.startProfileSync();
-  unawaited(campusCardService.refreshAccount());
+    islandService.start();
+    StartupTrace.mark('island_start');
+    classReminderService.start();
+    StartupTrace.mark('class_reminder_start');
+    oaGymService.startProfileSync();
+    unawaited(syncBackgroundRefresh(storageService));
+    unawaited(keepAliveService.sync());
+    unawaited(campusCardService.refreshAccount());
 
-  // The home-screen widget / shortcut only needs its handler once something
-  // could press it — a widget tap on iOS/Android, a long-press shortcut on OHOS.
-  if (isIos() || isAndroid() || isOhos()) ecardWidgetService.initialize();
+    // Build the campus-card runtime now that the first frame is up, so tapping
+    // the pass does not pay for it. This used to run before the frame even
+    // though it touches the credential store and the native channel.
+    campusCardService.prepare();
+    StartupTrace.mark('campus_card_prepare');
+    if (wearEngineService != null) {
+      unawaited(wearEngineService.reconcileAccount());
+    }
+  }
 
-  // The island only mirrors what is already cached, so starting it on a device
-  // where the user never turned it on costs nothing.
-  spendingAlertService.start(authService, campusCardService);
+  var tracedFrames = 0;
+  var firstFrameRasterized = false;
+  late final void Function(List<FrameTiming>) onTimings;
+  onTimings = (timings) {
+    if (timings.isEmpty) return;
+    if (!firstFrameRasterized) {
+      firstFrameRasterized = true;
+      StartupTrace.mark('first_frame_rasterized');
+      startDeferredBootWork();
+    }
+    if (startupTraceEnabled) {
+      for (final timing in timings) {
+        if (tracedFrames >= 3) break;
+        tracedFrames++;
+        StartupTrace.mark(
+          'frame_$tracedFrames '
+          'build=${timing.buildDuration.inMilliseconds}ms '
+          'raster=${timing.rasterDuration.inMilliseconds}ms',
+        );
+      }
+    }
+    if (!startupTraceEnabled || tracedFrames >= 3) {
+      SchedulerBinding.instance.removeTimingsCallback(onTimings);
+    }
+  };
+  SchedulerBinding.instance.addTimingsCallback(onTimings);
 
-  // Whatever the user has asked for keeps its own schedule: the periodic
-  // wake-up outlives this process and brings no resident service with it.
-  unawaited(syncBackgroundRefresh(storageService));
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    StartupTrace.mark('first_frame');
+    // Safety net for platforms that do not report frame timings. The normal
+    // path is first_frame_rasterized; this only avoids a permanently closed
+    // network gate, and is never the signal used for acceptance metrics.
+    Timer(const Duration(seconds: 2), () {
+      if (!deferredBootStarted) {
+        StartupTrace.mark('first_frame_fallback');
+        if (!startupTraceEnabled) {
+          SchedulerBinding.instance.removeTimingsCallback(onTimings);
+        }
+        startDeferredBootWork();
+      }
+    });
+  });
 
-  // 保活 restores the resident process on boot if the user left it on: the
-  // island frame then doubles as the foreground notification.
-  unawaited(keepAliveService.sync());
-
-  // Build the campus-card runtime now that the first frame is up, so tapping the
-  // pass does not pay for it. Nothing session-related happens here: a request
-  // that needs a session issues one itself.
-  campusCardService.prepare();
   if (wearEngineService != null) {
     void accountChanged() => unawaited(wearEngineService.reconcileAccount());
     void deadlinesChanged() {
       if (wearEngineService.ready &&
           !assignmentService.loading &&
-          (wearEngineService.getStatus()['capabilities'] as List).contains('ddl.display')) {
+          (wearEngineService.getStatus()['capabilities'] as List).contains(
+            'ddl.display',
+          )) {
         unawaited(
-          wearEngineService.refresh(resources: ['ddl']).catchError(
-            (Object error) {
-              if (error is! WearFailure) throw error;
-            },
-          ),
+          wearEngineService.refresh(resources: ['ddl']).catchError((
+            Object error,
+          ) {
+            if (error is! WearFailure) throw error;
+          }),
         );
       }
     }
@@ -335,7 +501,9 @@ Future<void> _realMain(SharedPreferences prefs) async {
           !scheduleService.loading &&
           wearEngineService.supports('schedule.display')) {
         unawaited(
-          wearEngineService.refresh(resources: ['schedule']).catchError((Object error) {
+          wearEngineService.refresh(resources: ['schedule']).catchError((
+            Object error,
+          ) {
             if (error is! WearFailure) throw error;
           }),
         );
@@ -348,7 +516,6 @@ Future<void> _realMain(SharedPreferences prefs) async {
     thirdPartyAuthService.addListener(accountChanged);
     campusCardService.addListener(accountChanged);
     assignmentService.addListener(deadlinesChanged);
-    unawaited(wearEngineService.reconcileAccount());
   }
 
   // -- Background: renew tokens first (main SSO session + third-party in
@@ -356,6 +523,12 @@ Future<void> _realMain(SharedPreferences prefs) async {
   // depend on those tokens. The whole block is unawaited so the splash
   // never blocks. --
   unawaited(() async {
+    // Derived cookies are optional for the first frame but every campus
+    // request needs them. Wait for the post-frame hydration (or its failure)
+    // before the first renewal/fetch; SessionNode also gates direct callers.
+    await thirdPartyAuthService.deferredHydration;
+    oaGymService.startProfileSync();
+    StartupTrace.mark('oa_gym_profile_sync');
     // Primary SSO renewal uses Casdoor's refresh-token grant. Only an explicit
     // grant rejection (`invalid_grant` / `invalid_token`) means the user's
     // login expired; legacy sessions without a refresh token and transient
@@ -389,7 +562,8 @@ Future<void> _realMain(SharedPreferences prefs) async {
       // and this used to be a second round on top of theirs.
       scheduleService.requestFetch(force: true);
     }
-    if (authService.isLoggedIn || thirdPartyAuthService.boundPlatforms.isNotEmpty) {
+    if (authService.isLoggedIn ||
+        thirdPartyAuthService.boundPlatforms.isNotEmpty) {
       await assignmentService.fetchAssignments();
     }
 
@@ -400,13 +574,19 @@ Future<void> _realMain(SharedPreferences prefs) async {
     // password. All best-effort — sync failures never block boot.
     await syncService.loadCachedKey();
 
-    if (syncService.enabled && authService.isLoggedIn) {
-      try {
-        await syncService.pull();
-      } on NeedMasterPassword {
-        // Surface via the settings/banner UI; not a toast.
-      } catch (_) {
-        // Network/Casdoor hiccup — next manual sync retries.
+    if (authService.isLoggedIn) {
+      if (syncService.enabled) {
+        try {
+          await syncService.pull();
+        } on NeedMasterPassword {
+          // Surface via the settings/banner UI; not a toast.
+        } catch (_) {
+          // Network/Casdoor hiccup — next manual sync retries.
+        }
+      } else {
+        try {
+          await syncService.probeRemoteBackup();
+        } catch (_) {}
       }
     }
 
@@ -442,6 +622,7 @@ Future<void> _realMain(SharedPreferences prefs) async {
 //   }
 // }
 class TechPieApp extends StatefulWidget {
+  final UsageTelemetry? telemetry;
   final AuthService authService;
   final DebugLogger debugLogger;
   final StorageService storageService;
@@ -454,13 +635,16 @@ class TechPieApp extends StatefulWidget {
   final UniAuthService uniAuthService;
   final SyncService syncService;
   final UpdateService updateService;
+  final CampusClients? campusClients;
   final CampusCardService campusCardService;
   final EcardBindService ecardBindService;
   final EcardWidgetService? ecardWidgetService;
   final WearEngineService? wearEngineService;
   final DeadlineWidgetService? deadlineWidgetService;
+  final HomeWidgetsService? homeWidgetsService;
   final DeadlineReminderService? deadlineReminderService;
   final SpendingAlertService? spendingAlertService;
+  final SpotlightService? spotlightService;
   final IslandService? islandService;
   final ClassReminderService? classReminderService;
   final KeepAliveService? keepAliveService;
@@ -469,6 +653,7 @@ class TechPieApp extends StatefulWidget {
 
   const TechPieApp({
     super.key,
+    this.telemetry,
     required this.authService,
     required this.debugLogger,
     required this.storageService,
@@ -481,6 +666,7 @@ class TechPieApp extends StatefulWidget {
     required this.uniAuthService,
     required this.syncService,
     required this.updateService,
+    this.campusClients,
     required this.campusCardService,
     required this.ecardBindService,
     this.ecardWidgetService,
@@ -492,7 +678,9 @@ class TechPieApp extends StatefulWidget {
     this.glanceSettings,
     this.wearEngineService,
     this.deadlineWidgetService,
+    this.homeWidgetsService,
     this.deadlineReminderService,
+    this.spotlightService,
   });
 
   @override
@@ -502,13 +690,81 @@ class TechPieApp extends StatefulWidget {
 class _TechPieAppState extends State<TechPieApp> with WidgetsBindingObserver {
   final _navigatorKey = GlobalKey<NavigatorState>();
   final _nativeChromeObserver = CNTabBarRouteObserver();
+  late CampusClients _campusClients;
+  bool _ownsCampusClients = false;
+  late AcademicCertificateService _certificates;
+  AcademicCertificateService _createAcademicCertificateService() =>
+      AcademicCertificateService(
+        _campusClients.eams,
+        widget.storageService,
+        widget.authService,
+        widget.thirdPartyAuthService,
+      );
+  late PnpMinorService _pnpMinor;
+  PnpMinorService _createPnpMinorService() => PnpMinorService(
+    _campusClients.eams,
+    widget.storageService,
+    widget.authService,
+    widget.thirdPartyAuthService,
+  );
+  late CourseCatalogService _courseCatalog;
+  CourseCatalogService _createCourseCatalogService() => CourseCatalogService(
+    _campusClients.eams,
+    widget.storageService,
+    widget.authService,
+    widget.thirdPartyAuthService,
+  );
+  late GradeService _grades;
+  GradeService _createGrades() => GradeService(
+    _campusClients.eams,
+    widget.storageService,
+    widget.authService,
+    widget.thirdPartyAuthService,
+  );
+  late HolidayTravelService _holidayTravel;
+  HolidayTravelService _createHolidayTravel() => HolidayTravelService(
+    _campusClients.emap,
+    widget.storageService,
+    Listenable.merge([widget.authService, widget.thirdPartyAuthService]),
+  );
+  late StudentLeaveService _studentLeave;
+  StudentLeaveService _createStudentLeave() => StudentLeaveService(
+    _campusClients.emap,
+    widget.storageService,
+    Listenable.merge([widget.authService, widget.thirdPartyAuthService]),
+  );
   late StudentAllowanceService _studentAllowanceService;
 
-  StudentAllowanceService _createStudentAllowanceService() => StudentAllowanceService(
+  void _initCampusClients() {
+    final external = widget.campusClients;
+    if (external != null) {
+      _campusClients = external;
+      _ownsCampusClients = false;
+    } else {
+      _campusClients = CampusClients(
+        widget.authService,
+        widget.thirdPartyAuthService,
+        storage: widget.storageService,
+        eamsQueue: widget.scheduleService.eams.queue,
+      );
+      _ownsCampusClients = true;
+    }
+  }
+
+  StudentAllowanceService _createStudentAllowanceService() =>
+      StudentAllowanceService(
         widget.authService,
         widget.thirdPartyAuthService,
         logger: widget.debugLogger,
       );
+
+  late StudyPlanService _studyPlanService;
+  StudyPlanService _createStudyPlanService() => StudyPlanService(
+    _campusClients.eams,
+    widget.storageService,
+    _campusClients.eams.session.identity,
+    Listenable.merge([widget.authService, widget.thirdPartyAuthService]),
+  );
 
   /// The silent check runs at launch and whenever the app comes back to the
   /// foreground, but not more often than this: a resume is not a reason to hit
@@ -522,26 +778,94 @@ class _TechPieAppState extends State<TechPieApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _initCampusClients();
+    _pnpMinor = _createPnpMinorService();
+    _courseCatalog = _createCourseCatalogService();
+    _grades = _createGrades();
+    _holidayTravel = _createHolidayTravel();
+    _studentLeave = _createStudentLeave();
     widget.wearEngineService?.resumeSync();
     _studentAllowanceService = _createStudentAllowanceService();
     unawaited(_checkForUpdatesQuietly());
+    _certificates = _createAcademicCertificateService();
     widget.ecardWidgetService?.setOpenPayHandler(_openEcardPayCode);
     widget.deadlineWidgetService?.setOpenHandler(_openDeadlines);
+    widget.homeWidgetsService?.setOpenScheduleHandler(_openSchedule);
+    widget.spotlightService?.setCommandHandler(_openSpotlightCommand);
+    _studyPlanService = _createStudyPlanService();
     widget.deadlineReminderService?.initialize();
   }
 
   @override
   void didUpdateWidget(covariant TechPieApp oldWidget) {
     super.didUpdateWidget(oldWidget);
+    var clientsChanged = false;
+    if (oldWidget.campusClients != widget.campusClients) {
+      if (_ownsCampusClients) _campusClients.dispose();
+      _initCampusClients();
+      clientsChanged = true;
+    } else if (_ownsCampusClients &&
+        (oldWidget.authService != widget.authService ||
+            oldWidget.thirdPartyAuthService != widget.thirdPartyAuthService ||
+            oldWidget.storageService != widget.storageService)) {
+      _campusClients.dispose();
+      _initCampusClients();
+      clientsChanged = true;
+    } else if (_ownsCampusClients &&
+        oldWidget.scheduleService != widget.scheduleService) {
+      _campusClients.eams.shareQueueWith(widget.scheduleService.eams);
+    }
+    if (clientsChanged ||
+        oldWidget.authService != widget.authService ||
+        oldWidget.thirdPartyAuthService != widget.thirdPartyAuthService ||
+        oldWidget.storageService != widget.storageService) {
+      _certificates.dispose();
+      _certificates = _createAcademicCertificateService();
+      _pnpMinor.dispose();
+      _pnpMinor = _createPnpMinorService();
+      _holidayTravel.dispose();
+      _holidayTravel = _createHolidayTravel();
+      _studentLeave.dispose();
+      _studentLeave = _createStudentLeave();
+    }
+    if (clientsChanged ||
+        oldWidget.authService != widget.authService ||
+        oldWidget.thirdPartyAuthService != widget.thirdPartyAuthService ||
+        oldWidget.storageService != widget.storageService) {
+      _grades.dispose();
+      _grades = _createGrades();
+    }
+    if (clientsChanged ||
+        oldWidget.authService != widget.authService ||
+        oldWidget.thirdPartyAuthService != widget.thirdPartyAuthService ||
+        oldWidget.storageService != widget.storageService) {
+      _courseCatalog.dispose();
+      _courseCatalog = _createCourseCatalogService();
+    }
     if (oldWidget.authService != widget.authService ||
         oldWidget.thirdPartyAuthService != widget.thirdPartyAuthService ||
         oldWidget.debugLogger != widget.debugLogger) {
       _studentAllowanceService.dispose();
       _studentAllowanceService = _createStudentAllowanceService();
     }
+    if (clientsChanged ||
+        oldWidget.authService != widget.authService ||
+        oldWidget.thirdPartyAuthService != widget.thirdPartyAuthService ||
+        oldWidget.storageService != widget.storageService) {
+      _studyPlanService.dispose();
+      _studyPlanService = _createStudyPlanService();
+    }
     if (oldWidget.deadlineWidgetService != widget.deadlineWidgetService) {
       oldWidget.deadlineWidgetService?.clearOpenHandler();
       widget.deadlineWidgetService?.setOpenHandler(_openDeadlines);
+    }
+    if (oldWidget.homeWidgetsService != widget.homeWidgetsService) {
+      oldWidget.homeWidgetsService?.clearOpenScheduleHandler();
+      widget.homeWidgetsService?.setOpenScheduleHandler(_openSchedule);
+    }
+    if (oldWidget.spotlightService != widget.spotlightService) {
+      oldWidget.spotlightService?.setCommandHandler(null);
+      widget.spotlightService?.setCommandHandler(_openSpotlightCommand);
     }
     if (oldWidget.deadlineReminderService != widget.deadlineReminderService) {
       oldWidget.deadlineReminderService?.dispose();
@@ -557,11 +881,22 @@ class _TechPieAppState extends State<TechPieApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     widget.ecardWidgetService?.clearOpenPayHandler();
     widget.deadlineWidgetService?.dispose();
+    widget.homeWidgetsService?.dispose();
+    widget.spotlightService?.dispose();
     widget.deadlineReminderService?.dispose();
     widget.spendingAlertService?.dispose();
+    _studyPlanService.dispose();
     widget.islandService?.dispose();
     widget.classReminderService?.dispose();
+    _holidayTravel.dispose();
+    _studentLeave.dispose();
     _studentAllowanceService.dispose();
+    _certificates.dispose();
+    _pnpMinor.dispose();
+    _courseCatalog.dispose();
+    _grades.dispose();
+    if (_ownsCampusClients) _campusClients.dispose();
+    widget.telemetry?.dispose();
     widget.campusCardService.dispose();
     widget.wearEngineService?.dispose();
     super.dispose();
@@ -570,22 +905,19 @@ class _TechPieAppState extends State<TechPieApp> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      widget.telemetry?.opened();
       // Coming back is a cheap moment to top the SSO token up, and it is
       // guarded: a token with time left is left alone.
       widget.wearEngineService?.resumeSync();
       unawaited(widget.authService.tryRenewSession());
       unawaited(widget.spendingAlertService?.synchronize());
-      unawaited(widget.islandService?.refreshNow(force: true));
+      unawaited(widget.islandService?.onAppResumed());
       unawaited(widget.classReminderService?.synchronize());
       unawaited(_checkForUpdatesQuietly());
-    } else if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
       widget.wearEngineService?.suspendSync();
     }
-  }
-
-  Future<void> _openDeadlines() async {
-    _navigatorKey.currentState?.popUntil((route) => route.isFirst);
-    appShellPendingDeadlines.value = true;
   }
 
   /// The check nobody asked for.
@@ -622,12 +954,33 @@ class _TechPieAppState extends State<TechPieApp> with WidgetsBindingObserver {
     await showUpdateAvailableDialog(dialogContext, release);
   }
 
+  Future<void> _openSchedule() async {
+    _navigatorKey.currentState?.popUntil((route) => route is! PopupRoute);
+    appShellPendingSchedule.value = true;
+  }
+
+  Future<void> _openDeadlines() async {
+    // Only dialogs and sheets are dismissed: a login or player covering the
+    // shell stays, and back from it lands on the Deadlines tab.
+    _navigatorKey.currentState?.popUntil((route) => route is! PopupRoute);
+    appShellPendingDeadlines.value = true;
+  }
+
   Future<void> _openEcardPayCode() async {
     // The shell performs the push: it knows whether the entry belongs inside the
     // selected destination's stack or on the root navigator, and it is still
     // there after a cold start.
     _navigatorKey.currentState?.popUntil((route) => route is! PopupRoute);
     appShellPendingEcardEntry.value = CampusCardEntry.paymentCode;
+  }
+
+  void _openSpotlightCommand(String commandId) {
+    if (commandId.startsWith('tab.') || commandId == 'action.edit_home') {
+      _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+    } else {
+      _navigatorKey.currentState?.popUntil((route) => route is! PopupRoute);
+    }
+    appShellPendingCommandId.value = commandId;
   }
 
   @override
@@ -652,12 +1005,20 @@ class _TechPieAppState extends State<TechPieApp> with WidgetsBindingObserver {
         authService: widget.authService,
         debugLogger: widget.debugLogger,
         storageService: widget.storageService,
+        telemetry: widget.telemetry,
+        studyPlanService: _studyPlanService,
         themeService: widget.themeService,
         scheduleService: widget.scheduleService,
         assignmentService: widget.assignmentService,
         thirdPartyAuthService: widget.thirdPartyAuthService,
         oaGymService: widget.oaGymService,
         egateAppService: widget.egateAppService,
+        campusClients: _campusClients,
+        certificates: _certificates,
+        pnpMinor: _pnpMinor,
+        courseCatalog: _courseCatalog,
+        gradeService: _grades,
+        studentLeaveService: _studentLeave,
         studentAllowanceService: _studentAllowanceService,
         uniAuthService: widget.uniAuthService,
         syncService: widget.syncService,
@@ -673,18 +1034,45 @@ class _TechPieAppState extends State<TechPieApp> with WidgetsBindingObserver {
         glanceSettings: widget.glanceSettings,
         wearEngineService: widget.wearEngineService,
         deadlineWidgetService: widget.deadlineWidgetService,
+        homeWidgetsService: widget.homeWidgetsService,
         deadlineReminderService: widget.deadlineReminderService,
+        spotlightService: widget.spotlightService,
+        holidayTravelService: _holidayTravel,
         child: _buildBanner(
           MaterialApp(
             navigatorKey: _navigatorKey,
             scaffoldMessengerKey: rootMessengerKey,
-            navigatorObservers: [FeedbackRouteObserver(), _nativeChromeObserver],
-            builder: (context, child) => GlanceGate(
-              child: AdaptiveFeedbackHost(
-                key: adaptiveFeedbackHostKey,
-                child: child ?? const SizedBox.shrink(),
-              ),
-            ),
+            navigatorObservers: [
+              FeedbackRouteObserver(),
+              _nativeChromeObserver,
+            ],
+            builder: (context, child) {
+              final host = GlanceGate(
+                child: AdaptiveFeedbackHost(
+                  key: adaptiveFeedbackHostKey,
+                  child: child ?? const SizedBox.shrink(),
+                ),
+              );
+              if (!isAndroid()) return host;
+              final isDark = Theme.of(context).brightness == Brightness.dark;
+              final iconBrightness = isDark
+                  ? Brightness.light
+                  : Brightness.dark;
+              return AnnotatedRegion<SystemUiOverlayStyle>(
+                value: SystemUiOverlayStyle(
+                  statusBarColor: Colors.transparent,
+                  statusBarIconBrightness: iconBrightness,
+                  statusBarBrightness: isDark
+                      ? Brightness.dark
+                      : Brightness.light,
+                  systemNavigationBarColor: Colors.transparent,
+                  systemNavigationBarDividerColor: Colors.transparent,
+                  systemNavigationBarIconBrightness: iconBrightness,
+                  systemNavigationBarContrastEnforced: false,
+                ),
+                child: host,
+              );
+            },
             title: 'TechPie',
             debugShowCheckedModeBanner: false,
             theme: widget.themeService.lightTheme,

@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../../services/theme_service.dart';
 import '../../theme/tp_colors.dart';
+import '../../theme/tp_density.dart';
 import '../../theme/tp_tokens.dart';
 import '../../theme/tp_typography.dart';
 import '../tg_glass_surface.dart';
+import 'tp_press_scale.dart';
+import 'tp_tap_surface.dart';
 
 /// Unified surface-contrast card container for TechPie.
 ///
@@ -26,6 +29,8 @@ class TpCard extends StatelessWidget {
     this.borderColor,
     this.borderWidth = 0.75,
     this.borderRadius = TpTokens.radiusM,
+    this.enablePressScale = true,
+    this.pressedScale = 0.98,
   });
 
   final Widget child;
@@ -40,10 +45,13 @@ class TpCard extends StatelessWidget {
   final Color? borderColor;
   final double borderWidth;
   final double borderRadius;
+  final bool enablePressScale;
+  final double pressedScale;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.tpColors;
+    final density = context.tpDensity;
     final resolvedBorder = borderColor ?? colors.border;
     final radius = BorderRadius.circular(borderRadius);
 
@@ -54,13 +62,7 @@ class TpCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: headerPadding ??
-                const EdgeInsets.fromLTRB(
-                  TpTokens.cardPaddingHorizontal,
-                  TpTokens.cardPaddingVertical,
-                  TpTokens.cardPaddingHorizontal,
-                  TpTokens.space2,
-                ),
+            padding: headerPadding ?? density.cardHeaderPadding,
             child: Row(
               children: [
                 if (leadingIcon != null) ...[
@@ -81,15 +83,21 @@ class TpCard extends StatelessWidget {
                 ),
                 if (trailing != null) ...[
                   const SizedBox(width: TpTokens.space2),
-                  DefaultTextStyle(
-                    style: TpTypography.cardMeta(colors),
-                    child: trailing!,
+                  Flexible(
+                    flex: 0,
+                    child: DefaultTextStyle(
+                      style: TpTypography.cardMeta(colors),
+                      child: trailing!,
+                    ),
                   ),
                 ],
               ],
             ),
           ),
-          if (padding != null) Padding(padding: padding!, child: child) else child,
+          if (padding != null)
+            Padding(padding: padding!, child: child)
+          else
+            child,
         ],
       );
     } else if (padding != null) {
@@ -104,26 +112,26 @@ class TpCard extends StatelessWidget {
     );
 
     final interactive = onTap != null || onLongPress != null;
-
     final liquid = GlassTheme.cardsOf(context).translucent;
-    final material = Material(
+    final card = Material(
       color: liquid ? Colors.transparent : color ?? colors.surface,
       shape: shape,
       clipBehavior: Clip.antiAlias,
       child: !interactive
           ? content
-          : InkWell(
+          : TpTapSurface(
+              style: TpTapFeedbackStyle.card,
+              borderRadius: radius,
               onTap: onTap,
               onLongPress: onLongPress,
-              borderRadius: radius,
-              hoverColor: colors.textPrimary.withValues(
-                alpha: colors.isDark ? 0.06 : 0.04,
-              ),
-              splashColor: colors.brandSoft,
-              highlightColor: colors.surfacePressed.withValues(alpha: 0.4),
+              enablePressScale: false,
               child: content,
             ),
     );
-    return liquid ? TgGlassSurface(radius: borderRadius, card: true, child: material) : material;
+    final surface = liquid
+        ? TgGlassSurface(radius: borderRadius, card: true, child: card)
+        : card;
+    if (!interactive || !enablePressScale) return surface;
+    return TpPressScale(pressedScale: pressedScale, child: surface);
   }
 }

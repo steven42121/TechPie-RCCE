@@ -39,6 +39,7 @@ object IslandAlarms {
 
     private const val TAG = "IslandAlarms"
     private const val PREFS = "techpie_island_alarms"
+    private const val ENABLED_KEY = "enabled"
     private const val ITEMS_KEY = "frames"
     private const val GENERATION_KEY = "generation"
     private const val CURRENT_FRAME_KEY = "current_frame"
@@ -54,9 +55,17 @@ object IslandAlarms {
     )
 
     @Synchronized
+    fun isEnabled(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return prefs.getBoolean(ENABLED_KEY, prefs.contains(ITEMS_KEY))
+    }
+
+    @Synchronized
     fun schedule(context: Context, items: List<Item>): Long {
         cancelAll(context)
         cancelRepaint(context)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putBoolean(ENABLED_KEY, true).apply()
         val generation = currentGeneration(context)
         val capped = items
             .filter { it.atMillis > System.currentTimeMillis() }
@@ -66,6 +75,16 @@ object IslandAlarms {
         register(context, capped, generation)
         Log.i(TAG, "scheduled ${capped.size} island frames")
         return generation
+    }
+
+    @Synchronized
+    fun disable(context: Context) {
+        cancelAll(context)
+        cancelRepaint(context)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putBoolean(ENABLED_KEY, false).apply()
+        IslandNotificationFactory(context, FocusSequenceStore(context))
+            .cancel(IslandNotificationFactory.NOTIFICATION_ID)
     }
 
     @Synchronized
@@ -205,6 +224,29 @@ object IslandAlarms {
         return state.generation == generation &&
             state.currentFrameJson == frameJson &&
             state.currentFrameAtMillis == eventAtMillis
+    }
+
+    @Synchronized
+    fun clearCurrentFrame(context: Context) {
+        val state = readState(context)
+        writeState(
+            context,
+            state.copy(
+                currentFrameJson = null,
+                currentFrameExpiresAt = null,
+                currentFrameAtMillis = System.currentTimeMillis(),
+            ),
+        )
+    }
+
+    /** Re-register surviving future frames immediately across reboot/package update. */
+    @Synchronized
+    fun restore(context: Context) {
+        val now = System.currentTimeMillis()
+        val items = load(context).filter { it.atMillis > now }
+        if (items.isEmpty()) return
+        register(context, items, currentGeneration(context))
+        Log.i(TAG, "restored ${items.size} island frames")
     }
 
     /** Invalidate queued alarms before rebuilding from Dart's current cached schedule. */
@@ -519,8 +561,15 @@ class IslandRestoreReceiver : BroadcastReceiver() {
         val action = intent.action ?: return
         if (!shouldRebuildForAction(action)) return
         val appContext = context.applicationContext
-        IslandAlarms.invalidate(appContext, dismissCurrent = true)
-        BackgroundScheduler.rebuildIslandTimeline(appContext)
+        if (!IslandAlarms.isEnabled(appContext)) return
+        if (action == Intent.ACTION_BOOT_COMPLETED ||
+            action == Intent.ACTION_MY_PACKAGE_REPLACED
+        ) {
+            IslandAlarms.restore(appContext)
+        } else {
+            IslandAlarms.invalidate(appContext, dismissCurrent = true)
+        }
+        IslandTimelineRefreshScheduler.enqueue(appContext)
     }
 
     companion object {

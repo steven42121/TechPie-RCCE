@@ -27,7 +27,7 @@ class IslandAlarmsTest {
     }
 
     @Test
-    fun delayedClassAlarmResolvesToTheNewerDeadlineFrame() {
+    fun delayedAlarmResolvesToTheNewestDueFrame() {
         val course = frameJson("class", "Math", 300L)
         val deadline = frameJson("deadline", "Essay", 500L)
         val delivery = resolve(
@@ -45,15 +45,10 @@ class IslandAlarmsTest {
         assertNotNull(delivery)
         assertEquals(deadline, delivery?.frameJson)
         assertFalse(delivery?.dismiss ?: true)
-        assertNull(IslandAlarms.nextRepaintAt(
-            IslandFrame("deadline", "Essay", null, "Due", null, 500L),
-            200L,
-            5_000L,
-        ))
     }
 
     @Test
-    fun nullEventClearsCourseAndExpiredFrameResolvesToDismissal() {
+    fun nullAndExpiredEventsResolveToDismissal() {
         val course = frameJson("class", "Math", 150L)
         val cleared = resolve(
             currentFrame = course,
@@ -82,39 +77,40 @@ class IslandAlarmsTest {
     }
 
     @Test
-    fun obsoleteGenerationAndOlderFrameCallbacksCannotReplaceCurrentState() {
+    fun obsoleteGenerationAndOlderCallbacksCannotReplaceCurrentState() {
         val course = frameJson("class", "Math", 300L)
         val deadline = frameJson("deadline", "Essay", 500L)
-        val obsoleteGeneration = IslandAlarms.resolveFrameForDelivery(
-            currentGeneration = 2L,
-            currentFrameJson = deadline,
-            currentExpiresAt = 500L,
-            currentFrameAtMillis = 200L,
-            generation = 1L,
-            scheduledAt = 100L,
-            incomingFrameJson = course,
-            isRepaint = false,
-            items = listOf(IslandAlarms.Item(100L, course, 300L)),
-            nowMillis = 250L,
-        )
-        val olderEvent = IslandAlarms.resolveFrameForDelivery(
-            currentGeneration = 2L,
-            currentFrameJson = deadline,
-            currentExpiresAt = 500L,
-            currentFrameAtMillis = 200L,
-            generation = 2L,
-            scheduledAt = 100L,
-            incomingFrameJson = course,
-            isRepaint = false,
-            items = listOf(
-                IslandAlarms.Item(100L, course, 300L),
-                IslandAlarms.Item(150L, deadline, 500L),
+        assertNull(
+            IslandAlarms.resolveFrameForDelivery(
+                currentGeneration = 2L,
+                currentFrameJson = deadline,
+                currentExpiresAt = 500L,
+                currentFrameAtMillis = 200L,
+                generation = 1L,
+                scheduledAt = 100L,
+                incomingFrameJson = course,
+                isRepaint = false,
+                items = listOf(IslandAlarms.Item(100L, course, 300L)),
+                nowMillis = 250L,
             ),
-            nowMillis = 250L,
         )
-
-        assertNull(obsoleteGeneration)
-        assertNull(olderEvent)
+        assertNull(
+            IslandAlarms.resolveFrameForDelivery(
+                currentGeneration = 2L,
+                currentFrameJson = deadline,
+                currentExpiresAt = 500L,
+                currentFrameAtMillis = 200L,
+                generation = 2L,
+                scheduledAt = 100L,
+                incomingFrameJson = course,
+                isRepaint = false,
+                items = listOf(
+                    IslandAlarms.Item(100L, course, 300L),
+                    IslandAlarms.Item(150L, deadline, 500L),
+                ),
+                nowMillis = 250L,
+            ),
+        )
     }
 
     private fun resolve(

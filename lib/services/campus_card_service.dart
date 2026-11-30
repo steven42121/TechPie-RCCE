@@ -82,18 +82,17 @@ final class CampusCardService extends ChangeNotifier implements EcardSyncStore {
               : campusCardHttpTrace(_debugLogger),
         );
     unawaited(CoreErrorCatalog.initialize());
-    watchSync = WatchSyncService(runtime, _sessionStore, sessionEndpoint: sessionEndpoint)..initialize();
+    _watchSync = WatchSyncService(runtime, _sessionStore, sessionEndpoint: sessionEndpoint)
+      ..initialize();
     _authSubscription = runtime.auth.changes.listen((_) {
       unawaited(refreshAccount());
     });
     final cards = runtime.cards;
     if (cards is CardSnapshotSource) {
-      _cardSubscription = (cards as CardSnapshotSource).snapshots.listen((card) {
-        _applyCachedBalance(card?.balance);
-      });
+      _cardSubscription = (cards as CardSnapshotSource).snapshots.listen(_applyCachedCard);
     }
     if (cards is CacheFirstCardRepository) {
-      unawaited(_hydrateCachedBalance(cards));
+      unawaited(_hydrateCachedCard(cards));
     }
     if (kDebugMode) {
       debugPrint('[ecard] runtime built ${watch.elapsedMilliseconds}ms');
@@ -108,6 +107,7 @@ final class CampusCardService extends ChangeNotifier implements EcardSyncStore {
   final SecureCredentialStore _secureStore;
   final StorageService? _storage;
   final _bindingMutex = AsyncMutex();
+  final _accountRefreshMutex = AsyncMutex();
   static const _bindingKey = 'geekpay.auth.sync.binding';
   Future<void> Function()? onBindingChanged;
 
@@ -150,8 +150,12 @@ final class CampusCardService extends ChangeNotifier implements EcardSyncStore {
     }
     final binding = EcardSyncBinding(openId: openId, channel: await _sessionStore.readOpenIdChannel(), updatedAt: now, deviceId: await _syncDeviceId());
     await _secureStore.write(_bindingKey, jsonEncode(binding.toJson()));
-    // Sync failures do not undo a successful local account change.
-    try { await onBindingChanged?.call(); } catch (_) {}
+  }
+
+  Future<void> _notifyBindingChanged() async {
+    try {
+      await onBindingChanged?.call();
+    } catch (_) {}
   }
 
   @override
@@ -175,12 +179,25 @@ final class CampusCardService extends ChangeNotifier implements EcardSyncStore {
   });
 
   final SecureSessionCredentialStore _sessionStore;
-  late final WatchSyncService watchSync;
+  WatchSyncService? _watchSync;
+
+  /// The watch-sync facade, built on first use. The boot warm-up may run after
+  /// the first frame, so a page must not observe a late-initialized field; this
+  /// getter falls back to building the runtime itself.
+  WatchSyncService get watchSync {
+    _runtime;
+    return _watchSync!;
+  }
 
   StreamSubscription<AuthSnapshot>? _authSubscription;
   StreamSubscription<CampusCard?>? _cardSubscription;
+  String? _bindingSubject;
+  int _bindingRevision = 0;
+  int _cardSnapshotRevision = 0;
+  bool _disposed = false;
   String? _maskedOpenId;
   MoneyFen? _cachedBalance;
+  String? _cachedOwnerName;
   EcardOpenIdChannel _channel = EcardOpenIdChannel.wechat;
   EcardOpenIdChannel get openIdChannel => _channel;
   bool _busy = false;
@@ -188,37 +205,57 @@ final class CampusCardService extends ChangeNotifier implements EcardSyncStore {
 
   bool get busy => _busy;
   bool get configured => _maskedOpenId != null;
+  int get bindingRevision => _bindingRevision;
   String? get maskedOpenId => _maskedOpenId;
   MoneyFen? get cachedBalance => configured ? _cachedBalance : null;
+  String? get cachedOwnerName => configured ? _cachedOwnerName : null;
   Object? get lastError => _lastError;
   AppRuntime get runtime => _runtime;
 
-  void _applyCachedBalance(MoneyFen? balance) {
-    if (_cachedBalance == balance) return;
+  void _applyCachedCard(CampusCard? card) {
+    if (_disposed || !configured) return;
+    _cardSnapshotRevision++;
+    final balance = card?.balance;
+    final trimmedOwner = card?.ownerName.trim() ?? '';
+    final ownerName = trimmedOwner.isEmpty ? null : trimmedOwner;
+    if (_cachedBalance == balance && _cachedOwnerName == ownerName) return;
     _cachedBalance = balance;
+    _cachedOwnerName = ownerName;
     notifyListeners();
   }
 
-  Future<void> _hydrateCachedBalance(CacheFirstCardRepository cards) async {
+  Future<void> _hydrateCachedCard(CacheFirstCardRepository cards) async {
+    final snapshotRevision = _cardSnapshotRevision;
     try {
+      await refreshAccount();
+      final bindingRevision = _bindingRevision;
       final cached = await cards.readCachedCard();
-      if (cached != null) _applyCachedBalance(cached.balance);
+      if (cached != null &&
+          bindingRevision == _bindingRevision &&
+          snapshotRevision == _cardSnapshotRevision) {
+        _applyCachedCard(cached);
+      }
     } catch (_) {
-      // Optional home balance preview degrades cleanly when cache is unavailable.
+      // Optional home balance & name preview degrades cleanly when cache is unavailable.
     }
   }
 
-  Future<void> refreshAccount() async {
+  Future<void> refreshAccount() => _accountRefreshMutex.protect(() async {
+    if (_disposed) return;
     final openId = await _sessionStore.readOpenId();
     final masked = _maskOpenId(openId);
     final channel = await _sessionStore.readOpenIdChannel();
-    final clearedBalance = masked == null && _cachedBalance != null;
-    if (_maskedOpenId == masked && _channel == channel && !clearedBalance) return;
+    if (_disposed) return;
+    final subject = masked == null ? null : channel.subjectId(openId!);
+    if (_bindingSubject == subject && _channel == channel) return;
+    _bindingSubject = subject;
+    _bindingRevision++;
     _channel = channel;
     _maskedOpenId = masked;
-    if (masked == null) _cachedBalance = null;
+    _cachedBalance = null;
+    _cachedOwnerName = null;
     notifyListeners();
-  }
+  });
 
   /// Builds the runtime, so opening a pass does not pay for it. Called after the
   /// first frame: the constructor runs inside `main`, and building a whole
@@ -252,7 +289,13 @@ final class CampusCardService extends ChangeNotifier implements EcardSyncStore {
     }
   }
 
-  Future<void> connect(String openId, {EcardOpenIdChannel channel = EcardOpenIdChannel.wechat}) => _bindingMutex.protect(() => _connect(openId, channel));
+  Future<void> connect(
+    String openId, {
+    EcardOpenIdChannel channel = EcardOpenIdChannel.wechat,
+  }) async {
+    await _bindingMutex.protect(() => _connect(openId, channel));
+    await _notifyBindingChanged();
+  }
 
   Future<void> _connect(String openId, EcardOpenIdChannel channel) async {
     final credential = OpenIdAuthCredential(openId: openId.trim(), channel: channel);
@@ -271,7 +314,10 @@ final class CampusCardService extends ChangeNotifier implements EcardSyncStore {
     }
   }
 
-  Future<void> disconnect() => _bindingMutex.protect(_disconnect);
+  Future<void> disconnect() async {
+    await _bindingMutex.protect(_disconnect);
+    await _notifyBindingChanged();
+  }
 
   Future<void> _disconnect() async {
     _setBusy(true);
@@ -377,11 +423,12 @@ final class CampusCardService extends ChangeNotifier implements EcardSyncStore {
 
   @override
   void dispose() {
+    _disposed = true;
     // A service that was never used never built its runtime; there is nothing
     // to unwind in that case.
     final runtime = _runtimeInstance;
     if (runtime != null) {
-      watchSync.dispose();
+      _watchSync?.dispose();
       unawaited(runtime.dispose());
     }
     unawaited(_authSubscription?.cancel());

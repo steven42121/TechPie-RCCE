@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:techpie/models/feature.dart';
 import 'package:techpie/pages/campus_services_page.dart';
 import 'package:techpie/services/storage_service.dart';
+import 'package:techpie/widgets/adaptive_checkbox.dart';
 
 Future<StorageService> openHub(WidgetTester tester, {double width = 390, bool dark = false}) async {
   tester.view.physicalSize = Size(width, 900);
@@ -36,8 +37,11 @@ void main() {
           .map((f) => f.id),
       ['student_allowance', 'elrc_recordings', 'ecourse', 'student_leave', 'oa_gym'],
     );
-    final ids = featureEntries.map((f) => f.id);
-    await storage.setPinnedQuickFeatureIds(['campus_card', 'oa_gym', 'oa_gym', ...ids]);
+    // Use an existing user's saved order across catalog additions.
+    await storage.setPinnedQuickFeatureIds([
+      'campus_card', 'oa_gym', 'oa_gym', 'elrc_recordings',
+      'ecourse', 'student_leave', 'egate_xshd', 'student_allowance',
+    ]);
     expect(
       storage.pinnedQuickFeatureIds,
       ['oa_gym', 'elrc_recordings', 'ecourse', 'student_leave', 'egate_xshd'],
@@ -81,17 +85,22 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    Finder checkbox(String title) => find.widgetWithText(CheckboxListTile, title);
+    Finder checkbox(String title) =>
+        find.widgetWithText(AdaptiveCheckboxRow, title);
     Future<void> toggle(String title) async {
       final tile = checkbox(title);
       await tester.ensureVisible(tile);
+      await tester.pumpAndSettle();
       await tester.tap(tile);
       await tester.pumpAndSettle();
     }
 
     await edit();
     expect(find.text('已选 5/5'), findsOneWidget);
-    expect(tester.widget<CheckboxListTile>(checkbox('学生津贴')).onChanged, isNull);
+    expect(
+      tester.widget<AdaptiveCheckboxRow>(checkbox('学生津贴')).onChanged,
+      isNull,
+    );
     expect(checkbox('校园卡'), findsNothing);
     await toggle('学生请假');
     await toggle('学生津贴');
@@ -99,7 +108,13 @@ void main() {
       of: find.byKey(const ValueKey('pin-student_allowance')),
       matching: find.byTooltip('上移'),
     );
+    await tester.scrollUntilVisible(
+      up,
+      -200,
+      scrollable: find.byType(Scrollable).last,
+    );
     await tester.ensureVisible(up);
+    await tester.pumpAndSettle();
     await tester.tap(up);
     await tester.pumpAndSettle();
     await tester.tap(find.text('保存'));
@@ -112,7 +127,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(storage.pinnedQuickFeatureIds, expected);
     await edit();
-    expect(tester.widget<CheckboxListTile>(checkbox('学生津贴')).value, isTrue);
+    expect(
+      tester.widget<AdaptiveCheckboxRow>(checkbox('学生津贴')).value,
+      isTrue,
+    );
     expect(tester.takeException(), isNull);
   });
 }

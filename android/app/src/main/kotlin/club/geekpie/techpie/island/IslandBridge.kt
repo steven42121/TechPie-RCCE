@@ -30,13 +30,10 @@ class IslandBridge(
                 "probe" -> result.success(probe.snapshot().toMap())
                 "refreshProbe" -> result.success(probe.refresh().toMap())
                 "updateFrame" -> updateFrame(call, result)
-                "dismiss" -> {
-                    result.success(dismiss(call))
-                }
+                "dismiss" -> result.success(dismiss(call))
                 "scheduleFrames" -> scheduleFrames(call, result)
                 "cancelFrames" -> {
-                    IslandAlarms.cancelAll(appContext)
-                    IslandAlarms.cancelRepaint(appContext)
+                    IslandAlarms.disable(appContext)
                     result.success(true)
                 }
                 "requestPermission" -> result.success(requestPermission?.invoke() ?: false)
@@ -46,6 +43,13 @@ class IslandBridge(
     }
 
     private fun dismiss(call: MethodCall): Boolean {
+        val force = call.argument<Boolean>("force") == true
+        if (force) {
+            IslandAlarms.clearCurrentFrame(appContext)
+            IslandAlarms.cancelRepaint(appContext)
+            factory.cancel(IslandNotificationFactory.NOTIFICATION_ID)
+            return true
+        }
         val generation = call.argument<Number>("generation")?.toLong()
             ?: IslandAlarms.currentGeneration(appContext)
         if (!IslandAlarms.recordCurrentFrame(
@@ -88,6 +92,11 @@ class IslandBridge(
         result.success(generation)
     }
 
+    fun onPermissionGranted() {
+        probe.refresh()
+        channel.invokeMethod("permissionGranted", null)
+    }
+
     fun dispose() {
         channel.setMethodCallHandler(null)
     }
@@ -102,7 +111,12 @@ class IslandBridge(
         // The native probe is authoritative. Keep the backend choice tied to
         // the device's actual capability so callers cannot force HyperOS
         // focus extras on a device that does not support them.
-        val backend = probe.snapshot().backend
+        val snapshot = probe.snapshot()
+        if (!snapshot.postNotifications) {
+            result.success("unposted")
+            return
+        }
+        val backend = snapshot.backend
         try {
             val generation = call.argument<Number>("generation")?.toLong()
                 ?: IslandAlarms.currentGeneration(appContext)

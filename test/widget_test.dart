@@ -1,12 +1,19 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:cupertino_native_better/cupertino_native_better.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' show Response;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:techpie/features/campus_card/data/mock/in_memory_ports.dart';
 import 'package:techpie/main.dart';
+import 'package:techpie/models/feature.dart';
 import 'package:techpie/pages/assignments_page.dart';
+import 'package:techpie/pages/campus_feature_navigation.dart';
 import 'package:techpie/services/assignment_service.dart';
 import 'package:techpie/services/auth_service.dart';
 import 'package:techpie/services/campus_card_service.dart';
@@ -22,10 +29,17 @@ import 'package:techpie/services/theme_service.dart';
 import 'package:techpie/services/third_party_auth_service.dart';
 import 'package:techpie/services/uni_auth_service.dart';
 import 'package:techpie/services/update_service.dart';
+import 'package:techpie/services/usage_telemetry.dart';
 import 'package:techpie/theme/tp_icons.dart';
-import 'package:techpie/widgets/adaptive_select.dart';
 import 'package:techpie/widgets/app_shell/app_shell.dart';
 import 'package:techpie/widgets/app_shell/tg_bottom_nav_bar.dart';
+
+class _SignedInAuth extends AuthService {
+  _SignedInAuth(super.storage, super.http, super.uniAuth);
+
+  @override
+  bool get isLoggedIn => true;
+}
 
 void main() {
   testWidgets('iOS-style destination switching lazily preserves visited pages',
@@ -71,58 +85,121 @@ void main() {
     expect(find.text('Second: 0'), findsNothing);
   });
 
-  testWidgets('App shell renders with desktop sidebar', (
-    WidgetTester tester,
-  ) async {
-    tester.view.physicalSize = const Size(1200, 800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  for (final optIn in [false, true]) {
+    testWidgets('desktop opens after privacy consent with usage statistics set to $optIn', (
+      WidgetTester tester,
+    ) async {
+      tester.view.physicalSize = const Size(1200, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    SharedPreferences.setMockInitialValues({
-      // These tests are about the shell, not the first-launch consent.
-      'privacy_accepted_v1': true,
+      SharedPreferences.setMockInitialValues({if (optIn) 'privacy_accepted_v1': true});
+      final prefs = await SharedPreferences.getInstance();
+      final opened = <String>[];
+      final metrics = UsageTelemetry(
+        prefs,
+        endpoint: Uri.parse('http://localhost/api/telemetry'),
+        version: '1.1.0',
+        platform: 'linux',
+        existingInstall: optIn,
+        clientFactory: () => MockClient((request) async {
+          final events = jsonDecode(request.body)['events'] as List<dynamic>;
+          opened.addAll(events.where((e) => e['kind'] == 'feature_open').map((e) => e['feature'] as String));
+          return Response('', 204);
+        }),
+      );
+      final storage = StorageService(prefs);
+      final logger = DebugLogger();
+      final http = LoggingHttpClient(logger);
+      final uniAuth = UniAuthService();
+      final auth = _SignedInAuth(storage, http, uniAuth);
+      final theme = ThemeService(storage);
+      final tpAuth = ThirdPartyAuthService(storage, http);
+      final schedule = ScheduleService(storage, http, auth, tpAuth);
+      final assignments =
+          AssignmentService(storage, http, auth, tpAuth, schedule);
+      final oaGym = OaGymService(auth, storage, tpAuth);
+      final egateApp = EgateAppService(auth, storage, tpAuth);
+      final sync = SyncService(auth, tpAuth, storage);
+
+      await tester.pumpWidget(
+        TechPieApp(
+          telemetry: metrics,
+          authService: auth,
+          debugLogger: logger,
+          storageService: storage,
+          themeService: theme,
+          scheduleService: schedule,
+          assignmentService: assignments,
+          thirdPartyAuthService: tpAuth,
+          oaGymService: oaGym,
+          egateAppService: egateApp,
+          uniAuthService: uniAuth,
+          syncService: sync,
+          updateService: UpdateService(),
+          campusCardService: CampusCardService(),
+          ecardBindService: EcardBindService(),
+        ),
+      );
+
+      if (!optIn) {
+        await tester.tap(find.text('同意并继续'));
+        await tester.pumpAndSettle();
+      }
+      expect(metrics.enabled, isFalse);
+      expect(find.text('用户体验计划'), findsOneWidget);
+      expect(find.byType(AppShell), findsNothing);
+      await tester.tapAt(const Offset(3, 3));
+      await tester.pump();
+      expect(metrics.hasDecision, isFalse);
+      await tester.tap(find.text(optIn ? '加入计划' : '暂不参与'));
+      await tester.pumpAndSettle();
+      expect(metrics.enabled, optIn);
+      expect(storage.privacyAccepted, isTrue);
+      expect(find.byType(NavigationRail), findsNothing);
+      expect(find.text('首页'), findsWidgets);
+      expect(find.text('课表'), findsWidgets);
+      expect(find.text('Deadlines'), findsWidgets);
+      expect(
+        find.byKey(const ValueKey('desktop.sidebar-account')),
+        findsOneWidget,
+      );
+      if (optIn) {
+        await tester.tap(find.byKey(const ValueKey('desktop.sidebar-account')));
+        await tester.pumpAndSettle();
+        final plan = find.byKey(const ValueKey('settings.usage-statistics'));
+        await tester.scrollUntilVisible(plan, 240, scrollable: find.byType(Scrollable).last);
+        final review = find.text('查看用户体验计划说明');
+        await tester.ensureVisible(review);
+        await tester.tap(review);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('关闭'));
+        await tester.pumpAndSettle();
+        expect(metrics.enabled, isTrue);
+        await tester.ensureVisible(plan);
+        await tester.tap(plan);
+        await tester.pumpAndSettle();
+        expect(metrics.enabled, isFalse);
+        await tester.tap(plan);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('加入计划'));
+        await tester.pumpAndSettle();
+        expect(metrics.enabled, isTrue);
+        await tester.tap(find.text('首页').first);
+        await tester.pumpAndSettle();
+      }
+      final feature = featureEntries.firstWhere((entry) => entry.id == 'student_allowance');
+      unawaited(
+        openCampusFeature(tester.element(find.byType(AppShell)), feature),
+      );
+      await tester.pumpAndSettle();
+      await metrics.flush();
+      expect(opened.where((id) => id == feature.id), hasLength(optIn ? 1 : 0));
+      await tester.pumpWidget(const SizedBox());
+      metrics.dispose();
     });
-    final prefs = await SharedPreferences.getInstance();
-    final storage = StorageService(prefs);
-    final logger = DebugLogger();
-    final http = LoggingHttpClient(logger);
-    final uniAuth = UniAuthService();
-    final auth = AuthService(storage, http, uniAuth);
-    final theme = ThemeService(storage);
-    final tpAuth = ThirdPartyAuthService(storage, http);
-    final schedule = ScheduleService(storage, http, auth, tpAuth);
-    final assignments =
-        AssignmentService(storage, http, auth, tpAuth, schedule);
-    final oaGym = OaGymService(auth, storage, tpAuth);
-    final egateApp = EgateAppService(auth, storage, tpAuth);
-    final sync = SyncService(auth, tpAuth, storage);
-
-    await tester.pumpWidget(
-      TechPieApp(
-        authService: auth,
-        debugLogger: logger,
-        storageService: storage,
-        themeService: theme,
-        scheduleService: schedule,
-        assignmentService: assignments,
-        thirdPartyAuthService: tpAuth,
-        oaGymService: oaGym,
-        egateAppService: egateApp,
-        uniAuthService: uniAuth,
-        syncService: sync,
-        updateService: UpdateService(),
-        campusCardService: CampusCardService(),
-        ecardBindService: EcardBindService(),
-      ),
-    );
-
-    expect(find.byType(NavigationRail), findsNothing);
-    expect(find.text('首页'), findsWidgets);
-    expect(find.text('课表'), findsWidgets);
-    expect(find.text('Deadlines'), findsWidgets);
-    expect(find.text('我的'), findsWidgets);
-  });
+  }
 
   testWidgets('deadline widget cold and repeated warm routes reuse the page',
       (tester) async {
@@ -192,6 +269,10 @@ void main() {
   }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS}),);
 
   testWidgets('Navigation switches pages', (WidgetTester tester) async {
+    const bindingChannel = MethodChannel('techpie/ecard_bind');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(bindingChannel, (call) async => 'unsupported');
+    addTearDown(() => messenger.setMockMethodCallHandler(bindingChannel, null));
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -228,7 +309,7 @@ void main() {
         uniAuthService: uniAuth,
         syncService: sync,
         updateService: UpdateService(),
-        campusCardService: CampusCardService(),
+        campusCardService: CampusCardService.withStore(InMemorySecureCredentialStore()),
         ecardBindService: EcardBindService(),
       ),
     );
@@ -247,8 +328,8 @@ void main() {
     expect(find.byIcon(TpIcons.schedule), findsWidgets);
     expect(find.text('登录以查看课表'), findsOneWidget);
 
-    // Tap Deadlines
-    await tester.tap(find.text('Deadlines').first);
+    // Tap Deadlines (compact bottom bar falls back to "DDL" when narrow while keeping "Deadlines" semantics)
+    await tester.tap(find.bySemanticsLabel('Deadlines').first);
     await tester.pumpAndSettle();
     expect(find.text('连接课程平台以获取Deadlines'), findsOneWidget);
     expect(find.byType(FloatingActionButton), findsNothing);
@@ -267,14 +348,8 @@ void main() {
     await tester.tap(find.text('eCard'));
     await tester.pumpAndSettle();
     expect(find.text('eCard'), findsWidgets);
-    expect(find.text('连接 eCard'), findsOneWidget);
-    expect(find.text('OPENID 渠道'), findsOneWidget);
-    await tester.tap(find.text('WeChat（微信）'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Alipay（支付宝）').last);
-    await tester.pumpAndSettle();
-    expect(tester.widget<AdaptiveSelect>(find.byType(AdaptiveSelect).last).value, 'alipay_openid');
-    expect(find.textContaining('Cloud sync'), findsOneWidget);
+    expect(find.text('Open Cloud sync'), findsOneWidget);
+    expect(find.textContaining('OPENID'), findsNothing);
   });
 }
 

@@ -15,6 +15,11 @@ class DesktopShell extends StatelessWidget {
   final Map<int, SidebarBadgeData> badges;
   final ValueChanged<int> onDestinationSelected;
   final VoidCallback onToggleSidebarCollapsed;
+  final VoidCallback? onOpenCommandPalette;
+  final VoidCallback? onBrandTap;
+  final DesktopSidebarAccountSummary? accountSummary;
+  final int? accountDestinationIndex;
+  final VoidCallback? onOpenAccount;
   final Widget child;
 
   const DesktopShell({
@@ -26,6 +31,11 @@ class DesktopShell extends StatelessWidget {
     this.badges = const <int, SidebarBadgeData>{},
     required this.onDestinationSelected,
     required this.onToggleSidebarCollapsed,
+    this.onOpenCommandPalette,
+    this.onBrandTap,
+    this.accountSummary,
+    this.accountDestinationIndex,
+    this.onOpenAccount,
     required this.child,
   });
 
@@ -57,6 +67,11 @@ class DesktopShell extends StatelessWidget {
                   badges: badges,
                   onSelected: onDestinationSelected,
                   onToggleCollapsed: onToggleSidebarCollapsed,
+                  onOpenCommandPalette: onOpenCommandPalette,
+                  onBrandTap: onBrandTap,
+                  accountSummary: accountSummary,
+                  accountDestinationIndex: accountDestinationIndex,
+                  onOpenAccount: onOpenAccount,
                 ),
               ),
               VerticalDivider(

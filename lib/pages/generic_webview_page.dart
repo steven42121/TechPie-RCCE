@@ -136,6 +136,18 @@ class _GenericWebViewPageState extends State<GenericWebViewPage>
   // -- Desktop path (desktop_webview_window popup) --
 
   Future<void> _openDesktop() async {
+    final auth = _auth!;
+    final bindings = _tpAuth!;
+    final user = _primaryUserId;
+    final owner = _owner;
+    final needsCampusBinding = widget.cookieType != null;
+    final account = DesktopWebviewAccount(
+      Listenable.merge([auth, bindings]),
+      () => auth.isLoggedIn &&
+          auth.session?.userId == user &&
+          (!needsCampusBinding ||
+              (bindings.hasIdsBinding && bindings.campusWebSession.owner == owner)),
+    );
     await prepareHostSession();
     if (!mounted) return;
     final webview = await openDesktopWebview(
@@ -143,6 +155,7 @@ class _GenericWebViewPageState extends State<GenericWebViewPage>
       url: widget.url,
       cookies: hostCookies,
       session: hostSession,
+      account: account,
       initialScripts: <String>[
         for (final script in widget.initialUserScripts) script.source,
       ],
