@@ -69,6 +69,31 @@ class StorageService {
         _prefs.getBool(_hideCampusCardBalanceKey) ?? false,
       );
 
+  Future<void> _xiaomiPreferenceWrites = Future<void>.value();
+  final Map<String, int> _xiaomiPreferenceEpochs = {};
+  final Set<String> _xiaomiDisabled = {};
+
+  bool xiaomiOfflineAllowed(String binding) =>
+      !_xiaomiDisabled.contains(binding) &&
+      (_prefs.getBool('xiaomi_offline_consent_v1_$binding') ?? false);
+
+  Future<void> setXiaomiOfflineAllowed(String binding, bool enabled) {
+    final epoch = (_xiaomiPreferenceEpochs[binding] ?? 0) + 1;
+    _xiaomiPreferenceEpochs[binding] = epoch;
+    _xiaomiDisabled.add(binding);
+    final operation = _xiaomiPreferenceWrites.then((_) async {
+      if (_xiaomiPreferenceEpochs[binding] != epoch) return;
+      if (!await _prefs.setBool('xiaomi_offline_consent_v1_$binding', enabled)) {
+        throw StateError('XIAOMI_CONSENT_NOT_SAVED');
+      }
+      if (enabled && _xiaomiPreferenceEpochs[binding] == epoch) {
+        _xiaomiDisabled.remove(binding);
+      }
+    });
+    _xiaomiPreferenceWrites = operation.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    return operation;
+  }
+
   final ValueNotifier<int> pinnedQuickFeaturesVersion = ValueNotifier<int>(0);
   final ValueNotifier<bool> hideCampusCardBalanceNotifier;
 

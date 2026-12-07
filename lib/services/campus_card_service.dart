@@ -355,35 +355,18 @@ final class CampusCardService extends ChangeNotifier implements EcardSyncStore {
   }
 
   /// 为手环生成离线消费码二维码（PNG，base64）；未授权时返回错误。
-  Future<Map<String, Object?>> generateOfflinePaymentImage() async {
+  Future<Map<String, Object?>> generateOfflinePaymentImage({String? cardId}) async {
     try {
-      final authorization =
-          await _runtime.offlinePayments.mostRecentAuthorization();
-      if (authorization == null) {
+      final targetCard =
+          cardId ?? (await _runtime.offlinePayments.mostRecentAuthorization())?.cardId;
+      if (targetCard == null) {
         return {'error': '未开通离线支付授权'};
       }
-      final code = await _runtime.offlinePayments.generate(authorization.cardId);
-      const size = 180.0;
-      final painter = QrPainter(
-        data: code.payload,
-        version: QrVersions.auto,
-        gapless: true,
-      );
-      final recorder = ui.PictureRecorder();
-      final canvas = ui.Canvas(recorder);
-      canvas.drawRect(
-        const ui.Rect.fromLTWH(0, 0, size, size),
-        ui.Paint()..color = const ui.Color(0xFFFFFFFF),
-      );
-      painter.paint(canvas, const ui.Size(size, size));
-      final image = await recorder
-          .endRecording()
-          .toImage(size.toInt(), size.toInt());
-      final data = await image.toByteData(format: ui.ImageByteFormat.png);
-      image.dispose();
+      final code = await _runtime.offlinePayments.generate(targetCard);
+      final data = await renderWearablePaymentPng(code.payload);
       if (data == null) return {'error': '二维码生成失败'};
       return {
-        'png': base64Encode(data.buffer.asUint8List()),
+        'png': base64Encode(data),
         'generatedAt': code.generatedAt.millisecondsSinceEpoch,
       };
     } on AppFailure catch (failure) {
@@ -393,17 +376,48 @@ final class CampusCardService extends ChangeNotifier implements EcardSyncStore {
     }
   }
 
+  /// The wrist supplies the quiet zone; this PNG contains only the QR matrix.
+  /// Integer module sizes avoid the painter's half-pixel rounding and cropping.
+  @visibleForTesting
+  static Future<Uint8List?> renderWearablePaymentPng(String payload) async {
+    final qr = QrValidator.validate(
+      data: payload,
+      errorCorrectionLevel: QrErrorCorrectLevel.L,
+    ).qrCode;
+    if (qr == null) throw StateError('INVALID_QR_PAYLOAD');
+    final edge = (qr.moduleCount * min(4, 512 ~/ qr.moduleCount)).toInt();
+    final size = edge.toDouble();
+    final recorder = ui.PictureRecorder();
+    final canvas = ui.Canvas(recorder);
+    canvas.drawRect(
+      ui.Rect.fromLTWH(0, 0, size, size),
+      ui.Paint()..color = const ui.Color(0xFFFFFFFF),
+    );
+    QrPainter.withQr(qr: qr, gapless: true).paint(canvas, ui.Size(size, size));
+    final picture = recorder.endRecording();
+    try {
+      final image = await picture.toImage(edge, edge);
+      try {
+        return (await image.toByteData(format: ui.ImageByteFormat.png))?.buffer.asUint8List();
+      } finally {
+        image.dispose();
+      }
+    } finally {
+      picture.dispose();
+    }
+  }
+
   /// 为手环导出离线签名凭证：手环本地做 SM2 签名生成消费码。
   /// 私钥经穿戴通道下发，仅在手环本地签名使用；不要把返回值写入日志。
-  Future<Map<String, Object?>> exportOfflineCredentialForBand() async {
+  Future<Map<String, Object?>> exportOfflineCredentialForBand({String? cardId}) async {
     try {
-      final authorization =
-          await _runtime.offlinePayments.mostRecentAuthorization();
-      if (authorization == null) {
+      final targetCard = cardId ??
+          (await _runtime.offlinePayments.mostRecentAuthorization())?.cardId;
+      if (targetCard == null) {
         return {'t': 'offline.cred', 'error': '未开通离线支付授权'};
       }
       final cred = await _runtime.offlinePayments.exportForWatch(
-        authorization.cardId,
+        targetCard,
       );
       if (cred == null) {
         return {'t': 'offline.cred', 'error': '离线授权不可用，请联网续期'};

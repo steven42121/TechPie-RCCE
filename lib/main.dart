@@ -384,7 +384,9 @@ Future<void> _realMain(SharedPreferences prefs) async {
   );
 
   StartupTrace.mark('run_app');
-  unawaited(screenFormFactorService.initialize());
+  if (screenFormFactorService != null) {
+    unawaited(screenFormFactorService.initialize());
+  }
   var deferredBootStarted = false;
   void startDeferredBootWork() {
     if (deferredBootStarted) return;

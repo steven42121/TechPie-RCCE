@@ -4,12 +4,15 @@ import 'package:techpie/models/wearable_device.dart';
 import 'package:techpie/services/storage_service.dart';
 
 void main() {
-  test('longer model names do not expose controls for a different device', () {
+  test('model hints recognize English names and distinguish longer model names', () {
     final base = wearableBandCatalog.firstWhere((d) => d.id == 'band9');
     final pro = wearableBandCatalog.firstWhere((d) => d.id == 'band9-pro');
     expect(matchesConnectedNode(base, 'Xiaomi 手环9 Pro'), isFalse);
     expect(matchesConnectedNode(pro, 'Xiaomi 手环9 Pro'), isTrue);
     expect(matchesConnectedNode(base, null), isFalse);
+    expect(matchesConnectedNode(base, 'Xiaomi Smart Band 9'), isTrue);
+    expect(matchesConnectedNode(pro, 'Xiaomi Smart Band 9 Pro'), isTrue);
+    expect(matchesConnectedNode(base, 'Alice wrist device'), isFalse);
   });
 
   test('new installs have no synthetic device and duplicate models persist', () async {

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -50,16 +51,27 @@ void main() {
       eamsTransport: eamsTransport(server),
       eamsInterval: Duration.zero,
     );
+    addTearDown(schedule.dispose);
     expect(requests, isEmpty, reason: 'constructing it does not fetch');
     expect(schedule.semesterInfo, isNull, reason: 'nothing in hand');
+    final refreshed = Completer<void>();
+    var fetchStarted = false;
+    schedule.addListener(() {
+      if (schedule.loading) {
+        fetchStarted = true;
+      } else if (fetchStarted && !refreshed.isCompleted) {
+        refreshed.complete();
+      }
+    });
 
     // What a renewal or a sync merge amounts to, from a listener's point of view.
     await tpAuth.updateRaw(
       ThirdPartyPlatform.ids,
       const {'tgc': 'tgc-value', 'cookies': 'CASTGC=renewed'},
     );
-    // Past the window requestFetch coalesces over.
-    await Future<void>.delayed(const Duration(milliseconds: 900));
+    // Wait for the triggered round to finish, including asynchronous identity
+    // resolution, instead of assuming it finishes just after the debounce.
+    await refreshed.future.timeout(const Duration(seconds: 10));
 
     expect(
       requests.where((url) => url.path.startsWith('/eams/courseTableForStd')),

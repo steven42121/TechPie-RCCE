@@ -25,12 +25,16 @@ const appleWatchDevice = WearableDevice(id: 'apple-watch', name: 'Apple Watch');
 const huaweiWatchDevice = WearableDevice(id: 'huawei-watch', name: 'Huawei Watch');
 
 /// 节点名（如「小米手环9 NFC版」）与目录名归一化后做包含匹配，
-/// 且只让最长命中的目录名匹配，避免一个节点被多个条目认领。
+/// 且只让最长命中的目录名匹配。仅用于显示提示，不作为通信能力判断。
 bool matchesConnectedNode(WearableDevice device, String? nodeName) {
   if (!device.isXiaomi) return false;
   if (nodeName == null || nodeName.isEmpty) return false;
-  String norm(String s) =>
-      s.toLowerCase().replaceAll('xiaomi', '小米').replaceAll(RegExp(r'\s|小米'), '');
+  String norm(String s) => s
+      .toLowerCase()
+      .replaceAll('smart band', '手环')
+      .replaceAll('smartband', '手环')
+      .replaceAll('band', '手环')
+      .replaceAll(RegExp(r'xiaomi|mi(?=\s|手环)|小米|\s'), '');
   final node = norm(nodeName);
   final self = norm(device.name);
   if (!node.contains(self)) return false;
