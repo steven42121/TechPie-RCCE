@@ -126,6 +126,10 @@ android {
         jvmTarget = JavaVersion.VERSION_17.toString()
     }
 
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+
     defaultConfig {
         applicationId = "club.geekpie.techpie"
         // You can update the following values to match your application needs.
@@ -158,7 +162,9 @@ dependencies {
     implementation("androidx.core:core:1.18.0")
     // The scheduled background refresh: periodic work, no resident service.
     implementation("androidx.work:work-runtime-ktx:2.9.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
 }
 
 tasks.named("preBuild") { dependsOn(prepareEcardWidgetResources) }
