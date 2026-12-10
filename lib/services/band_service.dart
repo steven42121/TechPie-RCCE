@@ -442,12 +442,12 @@ class BandService extends ChangeNotifier {
         }
         _applyOfflineGrant(view);
       }
+      final current = await source.context().timeout(_timeout);
+      _requireOfflineOperation(operation, epoch, lifecycle, node, context.scope);
+      if (current.keyFor(node) != key) throw const WearFailure('SESSION_MISMATCH');
+
       await source.storage.setXiaomiOfflineAllowed(key, enabled);
-      if (!_offlineCurrent(epoch, lifecycle, node, context.scope) ||
-          (await source.context()).keyFor(node) != key) {
-        if (enabled) await source.storage.setXiaomiOfflineAllowed(key, false);
-        throw const WearFailure('SESSION_MISMATCH');
-      }
+      _requireOfflineOperation(operation, epoch, lifecycle, node, context.scope);
       _offlineKey = key;
       offlineAllowed = enabled && source.storage.xiaomiOfflineAllowed(key);
       if (enabled) {

@@ -265,6 +265,36 @@ void main() {
     expect(data.containsKey('privateKey'), false);
   });
 
+  for (final enabled in [true, false]) {
+    test('page exit during consent validation drops the old native operation (enabled=$enabled)',
+        () async {
+      if (!enabled) await service.setOfflineEnabled(true);
+      final key = service.offlineConsentBinding!;
+      calls.clear();
+
+      final validationStarted = Completer<void>();
+      final validation = Completer<void>();
+      var contextReads = 0;
+      source.beforeContextReturns = () async {
+        if (++contextReads != 2) return;
+        validationStarted.complete();
+        await validation.future;
+      };
+
+      final operation = service.setOfflineEnabled(enabled);
+      await validationStarted.future;
+      await service.stop();
+      await service.start();
+      validation.complete();
+      await operation;
+
+      expect(calls, ['disconnect', 'refresh']);
+      expect(source.storage.xiaomiOfflineAllowed(key), isFalse);
+      expect(service.offlineAllowed, isFalse);
+      expect(service.offlineSyncStatus, isNull);
+    });
+  }
+
   test('invalid identity is rejected before any export', () async {
     await service.setOfflineEnabled(true);
     expect((await request({'requestId': 'bad id'}))['code'], 'INVALID_REQUEST');
