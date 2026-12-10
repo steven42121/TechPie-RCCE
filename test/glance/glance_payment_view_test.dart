@@ -6,6 +6,7 @@ import 'package:techpie/features/campus_card/app/app_providers.dart';
 import 'package:techpie/features/campus_card/app/app_runtime.dart';
 import 'package:techpie/features/campus_card/app/demo_runtime_factory.dart';
 import 'package:techpie/features/campus_card/core/config/payment_code_preferences.dart';
+import 'package:techpie/features/campus_card/data/mock/demo_scenarios.dart';
 import 'package:techpie/features/campus_card/domain/models/auth_models.dart';
 import 'package:techpie/features/glance/presentation/glance_payment_view.dart';
 
@@ -58,6 +59,50 @@ void main() {
 
     expect(find.byKey(const Key('glance-payment-qr')), findsOneWidget);
     expect(find.text('在线付款码'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  testWidgets('glance retries an initial online generation failure in place', (tester) async {
+    final scenario = DemoScenarioController(DemoScenario.onlinePaymentFailure);
+    final failingRuntime = await buildDemoRuntime(scenarioController: scenario);
+    addTearDown(failingRuntime.dispose);
+    await failingRuntime.auth.signIn(const DemoAuthCredential());
+    await _pumpView(tester, failingRuntime);
+    expect(find.text('付款码加载失败'), findsOneWidget);
+
+    scenario.scenario = DemoScenario.standard;
+    await tester.tap(find.widgetWithText(TextButton, '重试'));
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.byKey(const Key('glance-payment-qr')), findsOneWidget);
+    expect(scenario.paymentCodeGeneration, 1);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  testWidgets('glance ignores a stale retry in the background and starts again on resume',
+      (tester) async {
+    final scenario = DemoScenarioController(DemoScenario.onlinePaymentFailure);
+    final failingRuntime = await buildDemoRuntime(scenarioController: scenario);
+    addTearDown(failingRuntime.dispose);
+    await failingRuntime.auth.signIn(const DemoAuthCredential());
+    await _pumpView(tester, failingRuntime);
+    final retry = tester.widget<TextButton>(find.widgetWithText(TextButton, '重试')).onPressed!;
+
+    scenario.scenario = DemoScenario.standard;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    retry();
+    retry();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(scenario.paymentCodeGeneration, 0);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byKey(const Key('glance-payment-qr')), findsOneWidget);
+    expect(scenario.paymentCodeGeneration, 1);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();

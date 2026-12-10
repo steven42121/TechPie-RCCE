@@ -152,25 +152,20 @@ class _GlancePaymentBodyState extends ConsumerState<_GlancePaymentBody>
     });
   }
 
+  bool get _shouldRun =>
+      _tickerEnabled &&
+      _foreground &&
+      ref.read(authControllerProvider).valueOrNull?.state == AuthState.authenticated;
+
   Future<void> _applyActivity(int revision) async {
     if (!mounted || revision != _revision) return;
-    final auth = ref.read(authControllerProvider).valueOrNull;
-    final authenticated = auth?.state == AuthState.authenticated;
-    final shouldRun = _tickerEnabled && _foreground && authenticated;
+    final shouldRun = _shouldRun;
     if (shouldRun == _entered) return;
     final notifier = _getPaymentNotifier();
+    _entered = shouldRun;
     if (shouldRun) {
-      _entered = true;
-      try {
-        await notifier.enter(online: true);
-        if (ref.read(paymentCodeControllerProvider).phase == PaymentCodePhase.failed) {
-          _entered = false;
-        }
-      } catch (_) {
-        _entered = false;
-      }
+      await notifier.enter(online: true);
     } else {
-      _entered = false;
       await notifier.leave();
     }
     if (mounted && revision == _revision) setState(() {});
@@ -291,22 +286,13 @@ class _GlancePaymentBodyState extends ConsumerState<_GlancePaymentBody>
   }
 
   Future<void> _retry() async {
-    if (!_entered) {
-      _entered = true;
-      final notifier = _getPaymentNotifier();
-      await notifier.enter(online: true);
-      if (ref.read(paymentCodeControllerProvider).phase == PaymentCodePhase.failed) {
-        _entered = false;
-      }
-    } else {
-      final notifier = _getPaymentNotifier();
-      await notifier.refresh();
-    }
-    if (mounted) setState(() {});
+    if (!mounted || !_entered || !_shouldRun) return;
+    if (ref.read(paymentCodeControllerProvider).phase != PaymentCodePhase.failed) return;
+    await _getPaymentNotifier().restart();
   }
 
   Future<void> _refresh() async {
-    if (!_entered) return;
+    if (!mounted || !_entered || !_shouldRun) return;
     final notifier = _getPaymentNotifier();
     await notifier.refresh();
   }
