@@ -7,10 +7,16 @@ import com.xzakota.hyper.notification.focus.util.FocusUtils
 internal class XiaomiFocusCapabilities(context: Context) {
     private val appContext = context.applicationContext
 
-    fun isIslandLikely(): Boolean = runCatching {
-        FocusUtils.getFocusProtocolVersion(appContext) >= 3 || FocusUtils.isSupportIsland()
-    }.getOrDefault(false)
+    fun isIslandLikely(): Boolean =
+        supportsFocusIsland(
+            protocolVersion = { FocusUtils.getFocusProtocolVersion(appContext) },
+            featureEnabled = FocusUtils::isSupportIsland,
+        )
 
     fun hasIslandPermission(): Boolean =
         runCatching { FocusUtils.hasFocusPermission(appContext) }.getOrDefault(false)
 }
+
+internal fun supportsFocusIsland(protocolVersion: () -> Int, featureEnabled: () -> Boolean): Boolean =
+    runCatching { protocolVersion() >= 3 }.getOrDefault(false) ||
+        runCatching(featureEnabled).getOrDefault(false)

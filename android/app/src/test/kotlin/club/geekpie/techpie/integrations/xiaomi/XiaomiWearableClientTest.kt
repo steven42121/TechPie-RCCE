@@ -503,6 +503,36 @@ class XiaomiWearableClientTest {
 
     @Test
     @Config(shadows = [ServiceApiShadow::class, NodeApiShadow::class, AuthApiShadow::class, MessageApiShadow::class])
+    fun switchingDevicesClearsThePreviousNodesCommunicationHistory() {
+        val client = onlineClient { _, _ -> emptyMap<String, Any>() }
+        val main = shadowOf(Looper.getMainLooper())
+        try {
+            val previous = checkNotNull(MessageApiShadow.listener)
+            val pong = JSONObject().put("t", "pong").toString().toByteArray()
+            previous.onMessageReceived("current", pong)
+            main.idle()
+            assertNotNull(client.status()["lastPongAt"])
+
+            NodeApiShadow.nodes = WearableTestTask()
+            AuthApiShadow.permission = WearableTestTask()
+            client.execute("refresh", {}, { code, _ -> fail(code) }, { fail() })
+            NodeApiShadow.nodes.succeed(listOf(Node("next", "New device")))
+            main.idle()
+            AuthApiShadow.permission.succeed(false)
+            main.idle()
+            previous.onMessageReceived("current", pong)
+            main.idle()
+
+            val status = client.status()
+            assertEquals("next", status["nodeId"])
+            assertNull(status["lastPongAt"])
+            assertNull(status["lastMessageAt"])
+            assertEquals(emptyList<String>(), status["messages"])
+        } finally { client.dispose() }
+    }
+
+    @Test
+    @Config(shadows = [ServiceApiShadow::class, NodeApiShadow::class, AuthApiShadow::class, MessageApiShadow::class])
     fun onlineRequestRoutesOnlyTheImageFieldsAndDoesNotLogImageData() {
         val calls = mutableListOf<Pair<String, Map<String, Any?>>>()
         val client = onlineClient { method, args ->

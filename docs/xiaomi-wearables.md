@@ -47,7 +47,11 @@ The existing Worker/Receiver/Service and channel entry points are retained.
 HyperOS sequence storage keeps `island_focus_seq` / `seq_<notificationId>`, the
 30-second persistence threshold and monotonic allocation shared by engines in the
 same process. Plain Android notifications do not open that store. MIUI reflection
-failure returns safe false flags; generic display information remains available.
+uses the same cached methods for Activity orientation and Flutter display metrics.
+Missing or incompatible flags fall back independently. Flutter shares the initial
+probe between startup and the glance gate. A window change during a probe triggers
+a fresh read before the result reaches the UI. If the Focus protocol setting
+is unavailable, the vendor feature flag can still establish capability.
 
 ## Connection and transport
 
@@ -68,7 +72,10 @@ cannot revive a closed connection. Successful discovery restores service state.
 Non-connection failures keep the selected node; safe error codes distinguish
 permission, registration, timeout, busy and transport failures. Diagnostics retain
 message kinds and sizes rather than message bodies or credentials. Recent
-communication is collapsed by default.
+communication is collapsed by default. When discovery selects a different node,
+its message history and last pong start empty. A refresh that finds the wrist
+app uninstalled cancels campus-code work. The wrist app can request codes again
+after reinstalling and refreshing the phone connection.
 
 The existing v1 timetable/assignment snapshots and ping/pong remain compatible.
 JSON envelopes are split within the 2400-byte UTF-8 transport budget. This work

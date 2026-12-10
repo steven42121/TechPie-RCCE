@@ -71,6 +71,8 @@ class BandService extends ChangeNotifier {
   List<String> messages = const [];
 
   bool get hasDevice => nodeId != null;
+  bool get wearAppReady =>
+      _started && !_disposed && hasDevice && permissionGranted && wearAppInstalled == true;
   String? get offlineConsentBinding => _offlineKey;
 
   /// Called by the Xiaomi settings page; attaching cached data performs no IPC.
@@ -167,6 +169,7 @@ class BandService extends ChangeNotifier {
           (method == 'refresh' && error.code != 'BUSY')) {
         _clearConnection();
       } else if (error.code == 'PERMISSION_DENIED') {
+        _invalidateOfflineSession();
         permissionGranted = false;
         wearAppInstalled = null;
       }
@@ -181,8 +184,7 @@ class BandService extends ChangeNotifier {
   }
 
   void _clearConnection() {
-    _ecardRevision++;
-    _resetOfflineState();
+    _invalidateOfflineSession();
     serviceConnected = false;
     nodeId = null;
     nodeName = null;
@@ -193,7 +195,8 @@ class BandService extends ChangeNotifier {
     messages = const [];
   }
 
-  void _resetOfflineState() {
+  void _invalidateOfflineSession() {
+    _ecardRevision++;
     _offlineEpoch++;
     _offlineStateRevision++;
     _offlineOperationRevision++;
@@ -251,7 +254,7 @@ class BandService extends ChangeNotifier {
       return failure('INVALID_REQUEST', '在线码请求无效');
     }
     final source = _onlineCode;
-    if (!_started || _disposed || !permissionGranted || nodeId == null || source == null) {
+    if (!wearAppReady || source == null) {
       return failure('SERVICE_NOT_READY', '请先打开手机设备设置页并完成通信授权');
     }
     final revision = ++_ecardRevision;
@@ -261,9 +264,7 @@ class BandService extends ChangeNotifier {
     final accountScope = _offline?.scope;
     try {
       final response = await source().timeout(_timeout);
-      if (!_started ||
-          _disposed ||
-          !permissionGranted ||
+      if (!wearAppReady ||
           device != nodeId ||
           lifecycle != _lifecycleRevision ||
           offlineEpoch != _offlineEpoch ||
@@ -288,9 +289,7 @@ class BandService extends ChangeNotifier {
   }
 
   bool _offlineCurrent(int epoch, int lifecycle, String node, String scope) =>
-      _started &&
-      !_disposed &&
-      permissionGranted &&
+      wearAppReady &&
       nodeId == node &&
       _offlineEpoch == epoch &&
       _lifecycleRevision == lifecycle &&
@@ -299,7 +298,7 @@ class BandService extends ChangeNotifier {
   Future<void> refreshOfflineState() async {
     final source = _offline;
     final node = nodeId;
-    if (source == null || node == null || !_started || !permissionGranted) return;
+    if (source == null || node == null || !wearAppReady) return;
     final revision = ++_offlineStateRevision;
     final epoch = _offlineEpoch;
     final lifecycle = _lifecycleRevision;
@@ -409,7 +408,7 @@ class BandService extends ChangeNotifier {
     if (offlineBusy || !_started || _disposed) return;
     final source = _offline;
     final node = nodeId;
-    if (source == null || node == null || !permissionGranted || wearAppInstalled != true) {
+    if (source == null || node == null || !wearAppReady) {
       offlineError = '请先连接当前手环并完成通信授权';
       _notify();
       return;
@@ -481,12 +480,7 @@ class BandService extends ChangeNotifier {
   Future<void> pushOfflineCredential() async {
     final source = _offline;
     final node = nodeId;
-    if (!offlineAllowed ||
-        offlineBusy ||
-        source == null ||
-        node == null ||
-        !_started ||
-        _disposed) {
+    if (!offlineAllowed || offlineBusy || source == null || node == null || !wearAppReady) {
       return;
     }
     final binding = _offlineKey;
@@ -519,7 +513,7 @@ class BandService extends ChangeNotifier {
   Future<void> renewOfflineAuthorization() async {
     final source = _offline;
     final node = nodeId;
-    if (offlineBusy || source == null || node == null || !_started) return;
+    if (offlineBusy || source == null || node == null || !wearAppReady) return;
     final operation = _beginOfflineOperation(BandOfflineOperation.renew);
     final epoch = ++_offlineEpoch;
     final lifecycle = _lifecycleRevision;
@@ -567,13 +561,7 @@ class BandService extends ChangeNotifier {
     if (!legacy && (!validId || !validScope)) return failure('INVALID_REQUEST');
     final source = _offline;
     final node = nodeId;
-    if (source == null ||
-        node == null ||
-        !_started ||
-        _disposed ||
-        !permissionGranted ||
-        wearAppInstalled != true ||
-        args['nodeId'] != node) {
+    if (source == null || node == null || !wearAppReady || args['nodeId'] != node) {
       return failure('SERVICE_NOT_READY');
     }
     final epoch = _offlineEpoch;
@@ -589,9 +577,13 @@ class BandService extends ChangeNotifier {
         return failure('OFFLINE_CONSENT_REQUIRED');
       }
       final credential = await source.export(context).timeout(_timeout);
+      if (!_offlineCurrent(epoch, lifecycle, node, context.scope)) {
+        return failure('SESSION_MISMATCH');
+      }
+      final current = await source.context().timeout(_timeout);
       if (!_offlineCurrent(epoch, lifecycle, node, context.scope) ||
-          !source.storage.xiaomiOfflineAllowed(key) ||
-          (await source.context()).keyFor(node) != key) {
+          current.keyFor(node) != key ||
+          !source.storage.xiaomiOfflineAllowed(key)) {
         return failure('SESSION_MISMATCH');
       }
       return {
@@ -729,30 +721,23 @@ class BandService extends ChangeNotifier {
 
   void _onEvent(dynamic event) {
     if (!_started || _disposed || event is! Map) return;
-    final map = event.cast<String, dynamic>();
-    final previousNode = nodeId;
-    final previousPermission = permissionGranted;
-    final previousInstalled = wearAppInstalled;
-    _apply(map);
-    if (nodeId != null &&
-        permissionGranted &&
-        (previousNode != nodeId ||
-            previousPermission != permissionGranted ||
-            previousInstalled != wearAppInstalled)) {
-      unawaited(refreshOfflineState());
-    }
+    final sessionChanged = _apply(event.cast<String, dynamic>());
+    if (sessionChanged && wearAppReady) unawaited(refreshOfflineState());
   }
 
-  void _apply(Map<String, dynamic> status) {
-    if (nodeId != status['nodeId'] || permissionGranted != (status['permissionGranted'] == true)) {
-      _ecardRevision++;
-      _resetOfflineState();
-    }
+  bool _apply(Map<String, dynamic> status) {
+    final nextNode = status['nodeId'] as String?;
+    final nextPermission = status['permissionGranted'] == true;
+    final nextInstalled = status['wearAppInstalled'] as bool?;
+    final sessionChanged = nodeId != nextNode ||
+        permissionGranted != nextPermission ||
+        (wearAppInstalled == true) != (nextInstalled == true);
+    if (sessionChanged) _invalidateOfflineSession();
     serviceConnected = status['serviceConnected'] as bool? ?? false;
-    nodeId = status['nodeId'] as String?;
+    nodeId = nextNode;
     nodeName = status['nodeName'] as String?;
-    permissionGranted = status['permissionGranted'] as bool? ?? false;
-    wearAppInstalled = status['wearAppInstalled'] as bool?;
+    permissionGranted = nextPermission;
+    wearAppInstalled = nextInstalled;
     lastError = status['lastError'] as String?;
     lastMessageAt = (status['lastMessageAt'] as num?)?.toInt();
     lastPongAt = (status['lastPongAt'] as num?)?.toInt();
@@ -761,6 +746,7 @@ class BandService extends ChangeNotifier {
       messages = list.whereType<String>().toList().reversed.toList(growable: false);
     }
     _notify();
+    return sessionChanged;
   }
 
   void _setError(String? message) {

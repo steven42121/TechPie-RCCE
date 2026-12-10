@@ -297,6 +297,44 @@ class XiaomiOfflineTransportTest {
     }
 
     @Test
+    fun uninstalledAppCancelsPendingCodeImageAndRejectsNewRequestsUntilReinstalled() {
+        val pending = CompletableDeferred<Map<*, *>>()
+        val client = client { _, args ->
+            if (args["requestId"] == "pending") {
+                withContext(NonCancellable) { pending.await() }
+            } else {
+                mapOf("png" to "current-image")
+            }
+        }
+        try {
+            request(requestId = "pending", type = "ecard.req")
+            assertEquals("host", client.status()["onlinePhase"])
+
+            refresh(client, installed = false)
+            assertEquals("cancelled", client.status()["onlinePhase"])
+            pending.complete(mapOf("png" to "obsolete-image"))
+            main.idle()
+            assertTrue(MessageApiShadow.sent.isEmpty())
+
+            request(requestId = "uninstalled", type = "ecard.req")
+            val rejected = JSONObject(MessageApiShadow.sent.single())
+            assertEquals("ecard.snap", rejected.getString("t"))
+            assertEquals("uninstalled", rejected.getString("requestId"))
+            assertEquals("SERVICE_NOT_READY", rejected.getString("code"))
+            assertFalse(rejected.has("png"))
+
+            refresh(client)
+            request(requestId = "reinstalled", type = "ecard.req")
+            val delivered = JSONObject(MessageApiShadow.sent.last())
+            assertEquals("reinstalled", delivered.getString("requestId"))
+            assertEquals("current-image", delivered.getString("png"))
+            assertEquals(listOf("pending", "reinstalled"), hostCalls.map { it.second["requestId"] })
+        } finally {
+            pending.cancel()
+        }
+    }
+
+    @Test
     fun absentHostAndHostExceptionUseCorrelatedFixedErrors() {
         client { _, _ -> error("secret-host-exception") }
         request()

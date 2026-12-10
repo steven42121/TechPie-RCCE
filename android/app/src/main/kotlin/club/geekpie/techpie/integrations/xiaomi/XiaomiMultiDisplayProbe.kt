@@ -1,24 +1,46 @@
 package club.geekpie.techpie.integrations.xiaomi
 
 import java.lang.reflect.Method
+import java.lang.reflect.Modifier
 
 /** Reflection is confined here because MIUI exposes no public form-factor API. */
-internal class XiaomiMultiDisplayProbe(
-    private val readFlag: (String) -> Boolean = ::readMiuiFlag,
-) {
-    fun isMiuiOrHyperOs(): Boolean = readFlag(IS_MIUI_OR_HYPER_OS)
+internal class XiaomiMultiDisplayProbe(private val displayType: Class<*>?) {
+    private val flipMethod = findFlag("isFlipDevice")
+    private val rearMethod = findFlag("isRearDevice")
 
-    fun isFlipDevice(): Boolean = readFlag(IS_FLIP_DEVICE)
+    fun isMiuiOrHyperOs(): Boolean = displayType != null
 
-    fun isRearDevice(): Boolean = readFlag(IS_REAR_DEVICE)
+    fun isFlipDevice(): Boolean = invoke(flipMethod)
 
-    private companion object {
-        const val IS_MIUI_OR_HYPER_OS = "isMiuiOrHyperOs"
-        const val IS_FLIP_DEVICE = "isFlipDevice"
-        const val IS_REAR_DEVICE = "isRearDevice"
+    fun isRearDevice(): Boolean = invoke(rearMethod)
 
-        private val displayType: Class<*>? by lazy {
-            try {
+    private fun findFlag(name: String): Method? = try {
+        displayType?.getMethod(name)?.takeIf { method ->
+            Modifier.isStatic(method.modifiers) &&
+                (method.returnType == Boolean::class.javaPrimitiveType ||
+                    method.returnType == Boolean::class.javaObjectType)
+        }
+    } catch (_: ReflectiveOperationException) {
+        null
+    } catch (_: SecurityException) {
+        null
+    } catch (_: LinkageError) {
+        null
+    }
+
+    private fun invoke(method: Method?): Boolean = try {
+        method?.invoke(null) as? Boolean ?: false
+    } catch (_: ReflectiveOperationException) {
+        false
+    } catch (_: SecurityException) {
+        false
+    } catch (_: LinkageError) {
+        false
+    }
+
+    companion object {
+        val system by lazy {
+            val type = try {
                 Class.forName("miui.util.MiuiMultiDisplayTypeInfo")
             } catch (_: ReflectiveOperationException) {
                 null
@@ -27,35 +49,7 @@ internal class XiaomiMultiDisplayProbe(
             } catch (_: LinkageError) {
                 null
             }
-        }
-        private val flipMethod by lazy { method(IS_FLIP_DEVICE) }
-        private val rearMethod by lazy { method(IS_REAR_DEVICE) }
-
-        fun readMiuiFlag(name: String): Boolean = when (name) {
-            IS_MIUI_OR_HYPER_OS -> displayType != null
-            IS_FLIP_DEVICE -> invoke(flipMethod)
-            IS_REAR_DEVICE -> invoke(rearMethod)
-            else -> false
-        }
-
-        private fun method(name: String): Method? = try {
-            displayType?.getMethod(name)
-        } catch (_: ReflectiveOperationException) {
-            null
-        } catch (_: SecurityException) {
-            null
-        } catch (_: LinkageError) {
-            null
-        }
-
-        private fun invoke(method: Method?): Boolean = try {
-            method?.invoke(null) as? Boolean ?: false
-        } catch (_: ReflectiveOperationException) {
-            false
-        } catch (_: SecurityException) {
-            false
-        } catch (_: LinkageError) {
-            false
+            XiaomiMultiDisplayProbe(type)
         }
     }
 }

@@ -41,9 +41,14 @@ class _Offline extends Fake implements BandOfflineAuthorization {
   int renewals = 0;
   Completer<void>? gate;
   Completer<void>? statusGate;
+  Future<void> Function()? beforeContextReturns;
   @override
-  Future<BandOfflineContext> context() async =>
-      BandOfflineContext(scope, 'synthetic-card', binding);
+  Future<BandOfflineContext> context() async {
+    final current = BandOfflineContext(scope, 'synthetic-card', binding);
+    await beforeContextReturns?.call();
+    return current;
+  }
+
   @override
   Future<OfflineAuthorizationView> status(BandOfflineContext context) async {
     final pending = statusGate;
@@ -238,6 +243,28 @@ void main() {
     expect(data['code'], 'SESSION_MISMATCH');
     expect(data.containsKey('privateKey'), false);
   });
+  test('page exit during the final binding check prevents returning a credential', () async {
+    await service.setOfflineEnabled(true);
+    final export = source.gate = Completer<void>();
+    final pending = request();
+    while (source.exports == 0) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    final bindingCheckStarted = Completer<void>();
+    final bindingCheck = Completer<void>();
+    source.beforeContextReturns = () {
+      bindingCheckStarted.complete();
+      return bindingCheck.future;
+    };
+    export.complete();
+    await bindingCheckStarted.future;
+    await service.stop();
+    bindingCheck.complete();
+    final data = await pending;
+    expect(data['code'], 'SESSION_MISMATCH');
+    expect(data.containsKey('privateKey'), false);
+  });
+
   test('invalid identity is rejected before any export', () async {
     await service.setOfflineEnabled(true);
     expect((await request({'requestId': 'bad id'}))['code'], 'INVALID_REQUEST');
@@ -279,6 +306,27 @@ void main() {
     expect(service.offlineAllowed, true);
     expect(service.offlineConsentBinding, isNotNull);
   });
+  test('uninstalling the wrist app clears sync state until it is installed again', () async {
+    await service.setOfflineEnabled(true);
+    final binding = service.offlineConsentBinding!;
+    final export = source.gate = Completer<void>();
+    final pending = request();
+    while (source.exports == 0) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    await event({...state(), 'wearAppInstalled': false});
+    expect(service.offlineAllowed, false);
+    expect(service.offlineConsentBinding, isNull);
+    expect(source.storage.xiaomiOfflineAllowed(binding), true);
+    expect((await request())['code'], 'SERVICE_NOT_READY');
+    await event(state());
+    expect(service.offlineAllowed, true);
+    export.complete();
+    final data = await pending;
+    expect(data['code'], 'SESSION_MISMATCH');
+    expect(data.containsKey('privateKey'), false);
+  });
+
   test('an older status read cannot overwrite a newer card binding', () async {
     final gate = source.statusGate = Completer<void>();
     final old = service.refreshOfflineState();

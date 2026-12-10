@@ -277,10 +277,8 @@ class _BandSettingsContentState extends State<BandSettingsContent> with WidgetsB
                               !_confirmingOffline &&
                               !_band.offlineBusy &&
                               (_band.offlineAllowed || _band.offlinePhoneImageAvailable) &&
-                              _band.hasDevice &&
-                              _band.offlineConsentBinding != null &&
-                              _band.permissionGranted &&
-                              _band.wearAppInstalled == true,
+                              _band.wearAppReady &&
+                              _band.offlineConsentBinding != null,
                           onChanged: (value) => unawaited(_setOfflineEnabled(value)),
                         ),
                       ),
@@ -307,6 +305,7 @@ class _BandSettingsContentState extends State<BandSettingsContent> with WidgetsB
                         showDivider: true,
                         onTap: !_busy &&
                                 !_band.offlineBusy &&
+                                _band.wearAppReady &&
                                 _band.offlineAllowed &&
                                 _band.offlineCredentialSupported
                             ? () => unawaited(_band.pushOfflineCredential())
@@ -323,7 +322,7 @@ class _BandSettingsContentState extends State<BandSettingsContent> with WidgetsB
                             ? const CircularProgressIndicator(strokeWidth: 2)
                             : null,
                         showDivider: _band.offlineError != null,
-                        onTap: !_busy && !_band.offlineBusy && _band.hasDevice
+                        onTap: !_busy && !_band.offlineBusy && _band.wearAppReady
                             ? () => unawaited(_band.renewOfflineAuthorization())
                             : null,
                       ),

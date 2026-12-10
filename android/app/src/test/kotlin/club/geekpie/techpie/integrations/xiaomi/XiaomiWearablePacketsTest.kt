@@ -49,6 +49,16 @@ class XiaomiWearablePacketsTest {
         assertEquals(payload, joined)
     }
 
+    @Test
+    fun slashHeavyPayloadFitsWithoutDoubleCountingJsonEscapes() {
+        val slashBytes = JSONObject.quote("/").length - 2
+        val payload = """{"t":"snap","data":"${"/".repeat(125_000 / slashBytes)}"}"""
+        val packets = wearablePackets(payload)
+        assertTrue(packets.size in 2..64)
+        assertTrue(packets.all { it.size <= 2400 })
+        assertEquals(payload, packets.joinToString("") { JSONObject(String(it, Charsets.UTF_8)).getString("data") })
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun oversizedLogicalPayloadIsRejectedBeforeSendingAnyPacket() {
         wearablePackets(JSONObject().put("t", "ecard.snap").put("png", "A".repeat(131_072)).toString())

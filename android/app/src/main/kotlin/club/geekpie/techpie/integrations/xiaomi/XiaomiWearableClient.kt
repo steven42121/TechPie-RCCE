@@ -241,7 +241,10 @@ internal class XiaomiWearableClient(
             return
         }
         wearAppInstalled = Wearable.getNodeApi(context).isWearAppInstalled(id).awaitXiaomiTask()
-        if (wearAppInstalled != true) messageSubscription?.cancelOfflineRequest()
+        if (wearAppInstalled != true) {
+            messageSubscription?.cancelEcardRequest()
+            messageSubscription?.cancelOfflineRequest()
+        }
         if (messageSubscription == null) {
             val subscription = MessageSubscription(id)
             // Track the listener before awaiting so cleanup also covers a pending add.
@@ -302,42 +305,10 @@ internal class XiaomiWearableClient(
         if (subscription == null || !subscription.isCurrent()) throw CancellationException(CONNECTION_CLOSED)
     }
 
-    /** Legacy peers join raw PNG base64, rather than fragments of an ecard.snap JSON. */
-    private fun legacyEcardPackets(image: String): List<ByteArray> {
-        require(image.isNotEmpty() && image.length <= 131_072)
-        require(image.all { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' || it in "+/=" })
-        fun packet(seq: Int, total: Int, data: String) = JSONObject()
-            .put("t", "ecard.chunk").put("seq", seq).put("total", total).put("data", data)
-            .toString().toByteArray(Charsets.UTF_8)
-        // The old 2400-character slices exceed the IPC budget once wrapped.
-        val budget = 2400 - packet(Int.MAX_VALUE, Int.MAX_VALUE, "").size
-        val chunks = mutableListOf<String>()
-        val slashCost = JSONObject.quote("/").toByteArray(Charsets.UTF_8).size - 2
-        var start = 0
-        var size = 0
-        for (pos in image.indices) {
-            val cost = if (image[pos] == '/') slashCost else 1
-            if (size + cost > budget) {
-                chunks.add(image.substring(start, pos))
-                start = pos
-                size = 0
-            }
-            size += cost
-        }
-        chunks.add(image.substring(start))
-        require(chunks.size <= 64)
-        return chunks.mapIndexed { seq, data -> packet(seq, chunks.size, data).also {
-            require(it.size <= 2400)
-        } }
-    }
-
     private fun removeMessageListener() {
         val subscription = messageSubscription ?: return
         messageSubscription = null
-        if (subscription.ecardPending() || onlinePhase in setOf("host", "send")) {
-            onlinePhase = "cancelled"
-            onlineErrorCode = null
-        }
+        subscription.cancelEcardRequest()
         subscription.cancelOfflineRequest()
         subscription.job.cancel()
         subscription.registration?.let(XiaomiMessageListeners::release)
@@ -349,6 +320,9 @@ internal class XiaomiWearableClient(
         nodeName = null
         permissionGranted = false
         wearAppInstalled = null
+        lastMessageAt = null
+        lastPongAt = null
+        messages.clear()
     }
 
     private fun releaseConnection() {
@@ -359,9 +333,6 @@ internal class XiaomiWearableClient(
         if (session != null) {
             runCatching { Wearable.getServiceApi(context).unregisterServiceConnectionListener(session) }
         }
-        lastMessageAt = null
-        lastPongAt = null
-        messages.clear()
     }
 
     fun disconnect() {
@@ -411,7 +382,16 @@ internal class XiaomiWearableClient(
         fun isCurrent(): Boolean = messageSubscription === this &&
             this@XiaomiWearableClient.nodeId == nodeId && permissionGranted
 
-        fun ecardPending(): Boolean = ecardRequest?.isActive == true
+        fun cancelEcardRequest() {
+            val request = ecardRequest
+            if (request?.isActive == true || onlinePhase == "host" || onlinePhase == "send") {
+                onlinePhase = "cancelled"
+                onlineErrorCode = null
+            }
+            ecardRequest = null
+            ecardRequestId = null
+            request?.cancel()
+        }
 
         suspend fun sendOfflineCredential(expectedNodeId: String?) {
             requireExpectedNode(expectedNodeId)
@@ -491,6 +471,10 @@ internal class XiaomiWearableClient(
             ecardRequestId = requestId
             ecardRequest = scope.launch(job, start = CoroutineStart.LAZY) {
                 try {
+                    if (wearAppInstalled != true) {
+                        ecardError(id, requestId, "SERVICE_NOT_READY", ONLINE_ERRORS.getValue("SERVICE_NOT_READY"))
+                        return@launch
+                    }
                     onlinePhase = "host"
                     onlineErrorCode = null
                     onStateChanged(status())

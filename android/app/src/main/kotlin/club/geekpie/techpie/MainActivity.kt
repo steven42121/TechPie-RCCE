@@ -40,8 +40,6 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
-    private val xiaomiMultiDisplayProbe by lazy { XiaomiMultiDisplayProbe() }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         applyResponsiveOrientation(resources.configuration)
@@ -62,7 +60,7 @@ class MainActivity : FlutterActivity() {
         }
         val foldableOrExternal = displayId != 0 ||
             (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInMultiWindowMode) ||
-            xiaomiMultiDisplayProbe.isFlipDevice() || xiaomiMultiDisplayProbe.isRearDevice()
+            XiaomiMultiDisplayProbe.system.isFlipDevice() || XiaomiMultiDisplayProbe.system.isRearDevice()
         val target = if (!foldableOrExternal && config.smallestScreenWidthDp < 600) {
             ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         } else {

@@ -3,7 +3,6 @@ package club.geekpie.techpie
 import android.app.Activity
 import android.os.Build
 import android.view.Display
-import android.view.WindowManager
 import club.geekpie.techpie.integrations.xiaomi.XiaomiMultiDisplayProbe
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
@@ -21,7 +20,6 @@ class ScreenFormFactorBridge(
     messenger: BinaryMessenger,
 ) : MethodChannel.MethodCallHandler {
     private val channel = MethodChannel(messenger, CHANNEL)
-    private val xiaomiProbe = XiaomiMultiDisplayProbe()
 
     init {
         channel.setMethodCallHandler(this)
@@ -39,6 +37,7 @@ class ScreenFormFactorBridge(
     }
 
     private fun info(): Map<String, Any?> {
+        val xiaomiProbe = XiaomiMultiDisplayProbe.system
         val display = currentDisplay()
         val displayId = display?.displayId ?: Display.DEFAULT_DISPLAY
         val metrics = activity.resources.displayMetrics

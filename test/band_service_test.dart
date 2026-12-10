@@ -38,6 +38,17 @@ void main() {
         'wearAppInstalled': true,
       };
 
+  Future<void> event(Map<String, Object?> value) async {
+    final delivered = Completer<void>();
+    await messenger.handlePlatformMessage(
+      'test/band_events',
+      const StandardMethodCodec().encodeSuccessEnvelope(value),
+      (_) => delivered.complete(),
+    );
+    await delivered.future;
+    await Future<void>.delayed(Duration.zero);
+  }
+
   setUp(() {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     calls = [];
@@ -187,17 +198,6 @@ void main() {
 
   test('events update diagnostics and stop removes the event subscription', () async {
     await service.start();
-    Future<void> event(Map<String, Object?> value) async {
-      final delivered = Completer<void>();
-      await messenger.handlePlatformMessage(
-        'test/band_events',
-        const StandardMethodCodec().encodeSuccessEnvelope(value),
-        (_) => delivered.complete(),
-      );
-      await delivered.future;
-      await Future<void>.delayed(Duration.zero);
-    }
-
     await event({
       ...connected('event device'),
       'lastPongAt': 123,
@@ -275,6 +275,33 @@ void main() {
     final response = await pending as Map;
     expect(response['code'], 'SESSION_MISMATCH');
     expect(response.containsKey('png'), false);
+  });
+
+  test('an unconfirmed wrist app blocks image generation and invalidates pending images', () async {
+    final image = Completer<Map<String, Object?>>();
+    final generated = Completer<void>();
+    service.attach(
+      _Schedule(),
+      _Assignments(),
+      onlineCode: () {
+        generated.complete();
+        return image.future;
+      },
+    );
+    respond = (_) async => {...connected('device'), 'wearAppInstalled': null};
+    await service.start();
+    expect((await request('ecardRequest') as Map)['code'], 'SERVICE_NOT_READY');
+    expect(generated.isCompleted, false);
+
+    await event(connected('device'));
+    final pending = request('ecardRequest', {'requestId': 'old'});
+    await generated.future;
+    await event({...connected('device'), 'wearAppInstalled': false});
+    await event(connected('device'));
+    image.complete({'png': 'must-not-arrive'});
+    final data = await pending as Map;
+    expect(data['code'], 'SESSION_MISMATCH');
+    expect(data.containsKey('png'), false);
   });
 
   test('a newer online request supersedes an older response', () async {
