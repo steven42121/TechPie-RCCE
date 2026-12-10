@@ -19,6 +19,7 @@ import '../widgets/ios/ios_native_navigation_bar.dart';
 import 'band_settings_page.dart';
 import 'huawei_watch_page.dart';
 import 'watch_settings_page.dart';
+import 'xiaomi_wearable_guide_page.dart';
 
 /// 穿戴设备列表：右上角添加，长按删除。
 class WearablesPage extends StatefulWidget {
@@ -137,38 +138,30 @@ class _WearablesPageState extends State<WearablesPage> {
       appBar: AdaptiveNavigationScaffold.adaptiveBar(
         ios: () => IosNativeNavigationBar(
           title: '穿戴设备',
-          leadingItems: const [
-            IosNativeNavigationBarItem(
-              id: 'back',
-              title: 'Settings',
-              sfSymbol: 'chevron.left',
-              accessibilityLabel: '返回 Settings',
-            ),
-          ],
-          trailingItems: const [
-            IosNativeNavigationBarItem(
-              id: 'add',
-              title: 'Add',
-              sfSymbol: 'plus',
-              accessibilityLabel: '添加设备',
-            ),
+          leadingItems: [
+            if (Navigator.of(context).canPop())
+              const IosNativeNavigationBarItem(
+                id: 'back',
+                title: '我的',
+                sfSymbol: 'chevron.left',
+                accessibilityLabel: '返回我的',
+              ),
           ],
           onItemPressed: (id) {
             if (id == 'back') {
               unawaited(maybePopAdaptivePage<void>(context));
-            } else if (id == 'add') {
-              unawaited(_addDevice());
             }
           },
         ),
         material: () => BlurredAppBar(
           title: const Text('穿戴设备'),
           actions: [
-            IconButton(
-              tooltip: '添加设备',
-              icon: const Icon(TpIcons.add),
-              onPressed: () => unawaited(_addDevice()),
-            ),
+            if (defaultTargetPlatform == TargetPlatform.android)
+              IconButton(
+                tooltip: '添加设备',
+                icon: const Icon(TpIcons.add),
+                onPressed: () => unawaited(_addDevice()),
+              ),
           ],
         ),
       ),
@@ -186,6 +179,27 @@ class _WearablesPageState extends State<WearablesPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (defaultTargetPlatform == TargetPlatform.android) ...[
+                    TpSectionCard(
+                      title: '使用帮助',
+                      children: [
+                        TpListRow(
+                          key: const ValueKey('wearables.xiaomi-guide'),
+                          title: '小米穿戴连接与使用教程',
+                          subtitle: '首次连接、课表同步与消费码问题排查',
+                          icon: TpIcons.help,
+                          showChevron: true,
+                          onTap: () => unawaited(
+                            pushAdaptivePage<void>(
+                              context,
+                              builder: (_) => const XiaomiWearableGuidePage(),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: TpTokens.sectionGap),
+                  ],
                   TpSectionCard(
                     title: '穿戴设备',
                     children: [

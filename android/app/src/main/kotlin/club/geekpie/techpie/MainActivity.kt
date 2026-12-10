@@ -22,6 +22,7 @@ import club.geekpie.techpie.background.BackgroundScheduler
 import club.geekpie.techpie.background.RefreshWorker
 import androidx.core.view.WindowCompat
 import club.geekpie.techpie.ecardbind.EcardBindVpnService
+import club.geekpie.techpie.integrations.xiaomi.XiaomiMultiDisplayProbe
 import club.geekpie.techpie.island.FocusSequenceStore
 import club.geekpie.techpie.island.IslandBridge
 import club.geekpie.techpie.island.IslandCapabilityProbe
@@ -40,9 +41,9 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         applyResponsiveOrientation(resources.configuration)
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        super.onCreate(savedInstanceState)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -51,7 +52,16 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun applyResponsiveOrientation(config: Configuration) {
-        val target = if (config.smallestScreenWidthDp < 600) {
+        val displayId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            display?.displayId ?: 0
+        } else {
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay.displayId
+        }
+        val foldableOrExternal = displayId != 0 ||
+            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInMultiWindowMode) ||
+            XiaomiMultiDisplayProbe.system.isFlipDevice() || XiaomiMultiDisplayProbe.system.isRearDevice()
+        val target = if (!foldableOrExternal && config.smallestScreenWidthDp < 600) {
             ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         } else {
             ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED

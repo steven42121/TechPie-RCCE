@@ -21,10 +21,12 @@ import 'package:techpie/pages/home_page.dart';
 import 'package:techpie/pages/huawei_watch_page.dart';
 import 'package:techpie/pages/schedule_page.dart';
 import 'package:techpie/pages/settings_page.dart';
+import 'package:techpie/pages/watch_settings_page.dart';
 import 'package:techpie/pages/wearables_page.dart';
 import 'package:techpie/services/assignment_service.dart';
 import 'package:techpie/services/auth_service.dart';
 import 'package:techpie/services/campus_card_service.dart';
+import 'package:techpie/services/class_reminder_service.dart';
 import 'package:techpie/services/debug_logger.dart';
 import 'package:techpie/services/ecard_bind_service.dart';
 import 'package:techpie/services/egate_app_service.dart';
@@ -72,6 +74,7 @@ Future<({Widget widget, StorageService storage})> _buildTestHost({
   Map<String, Object> prefsValues = const {},
   CampusCardService? campusCardService,
   UpdateService? updateService,
+  bool withClassReminders = false,
 }) async {
   SharedPreferences.setMockInitialValues({
     'privacy_accepted_v1': true,
@@ -97,6 +100,10 @@ Future<({Widget widget, StorageService storage})> _buildTestHost({
   final schedule = ScheduleService(storage, http, auth, tpAuth);
   await schedule.loadCachedData();
   final assignments = AssignmentService(storage, http, auth, tpAuth, schedule)..loadCached();
+  final classReminders = withClassReminders
+      ? ClassReminderService(storage, auth, schedule, assignments)
+      : null;
+  if (classReminders != null) addTearDown(classReminders.dispose);
 
   final widget = ServiceProvider(
     authService: auth,
@@ -114,6 +121,7 @@ Future<({Widget widget, StorageService storage})> _buildTestHost({
     updateService: updateService ?? UpdateService(),
     campusCardService: campusCardService ?? CampusCardService(),
     ecardBindService: EcardBindService(),
+    classReminderService: classReminders,
     child: ListenableBuilder(
       listenable: themeService,
       builder: (context, _) => MaterialApp(
@@ -650,6 +658,47 @@ void main() {
     },
   );
 
+  for (final platform in [TargetPlatform.android, TargetPlatform.iOS, TargetPlatform.macOS]) {
+    for (final enabled in [false, true]) {
+      testWidgets(
+        'Settings reminders appear once on ${platform.name} when enabled=$enabled',
+        variant: TargetPlatformVariant.only(platform),
+        (tester) async {
+          tester.view.physicalSize = const Size(412, 915);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          const channel = MethodChannel('techpie/class_reminders');
+          final calls = <MethodCall>[];
+          tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
+            calls.add(call);
+            return true;
+          });
+          addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
+          final host = await _buildTestHost(
+            signedIn: true,
+            withClassReminders: true,
+            prefsValues: {'class_reminders_enabled': enabled},
+            child: const SettingsPage(),
+          );
+          await tester.pumpWidget(host.widget);
+          await tester.pumpAndSettle();
+          expect(find.byKey(const ValueKey('settings.class-reminders')), findsOneWidget);
+          expect(find.text('课前与考前提醒'), findsOneWidget);
+          expect(
+            find.byKey(const ValueKey('settings.class-reminder-lead')),
+            enabled ? findsOneWidget : findsNothing,
+          );
+          expect(host.storage.classRemindersEnabled, enabled);
+          expect(calls, isEmpty, reason: 'Rendering settings must not reschedule reminders');
+          expect(tester.takeException(), isNull);
+          await tester.pumpWidget(const SizedBox());
+          await tester.pumpAndSettle();
+        },
+      );
+    }
+  }
+
   testWidgets(
     'Android settings have one wearable hub and keep the Huawei route reachable',
     variant: TargetPlatformVariant.only(TargetPlatform.android),
@@ -768,7 +817,7 @@ void main() {
       expect(find.byKey(const ValueKey('settings.wearables')), findsOneWidget);
       expect(
         tester.widget<TpListRow>(find.byKey(const ValueKey('settings.wearables'))).title,
-        '穿戴设备',
+        'Apple Watch',
       );
       expect(find.byType(TpListRow), findsWidgets);
 
@@ -831,6 +880,12 @@ void main() {
 
       final clipTop = clipper.getClip(tester.getSize(body)).top;
       expect(tester.getTopLeft(body).dy + clipTop, closeTo(62 + 44, 0.01));
+
+      await tester.ensureVisible(find.byKey(const ValueKey('settings.wearables')));
+      await tester.tap(find.byKey(const ValueKey('settings.wearables')));
+      await tester.pumpAndSettle();
+      expect(find.byType(WatchSettingsPage), findsOneWidget);
+      expect(find.byType(WearablesPage), findsNothing);
     },
   );
 

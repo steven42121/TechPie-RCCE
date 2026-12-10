@@ -50,6 +50,7 @@ import 'glance_settings_page.dart';
 import 'sync_settings_page.dart';
 import 'third_party_accounts_page.dart';
 import 'third_party_bind_page.dart';
+import 'watch_settings_page.dart';
 import 'wearables_page.dart';
 
 class SettingsPage extends StatefulWidget {
@@ -302,14 +303,14 @@ class _SettingsBodyState extends State<_SettingsBody> {
                       icon: TpIcons.watch,
                       iconColor: colors.textSecondary,
                       key: const ValueKey('settings.wearables'),
-                      title: '穿戴设备',
-                      subtitle: isAndroid() ? '小米穿戴与 Huawei Watch' : 'Apple Watch',
+                      title: isAndroid() ? '穿戴设备' : 'Apple Watch',
+                      subtitle: isAndroid() ? '小米穿戴（实验）与 Huawei Watch' : '校园卡付款与同步',
                       showChevron: true,
                       showDivider: showDivider,
                       onTap: () => unawaited(
                         pushAdaptivePage<void>(
                           context,
-                          builder: (_) => const WearablesPage(),
+                          builder: (_) => isAndroid() ? const WearablesPage() : const WatchSettingsPage(),
                         ),
                       ),
                     ),
@@ -408,46 +409,6 @@ class _SettingsBodyState extends State<_SettingsBody> {
                         onChanged: (value) => unawaited(spending.setEnabled(value)),
                       ),
                       onTap: () => unawaited(spending.setEnabled(!spending.enabled)),
-                    ),
-              if (hasClassReminders)
-                (showDivider) => TpListRow(
-                      key: const ValueKey('settings.class-reminders'),
-                      icon: TpIcons.clock,
-                      iconColor: colors.textSecondary,
-                      title: '课前与考前提醒',
-                      subtitle: '在上课和考试开始前发送本地通知（含教室与考场信息）',
-                      showDivider: showDivider,
-                      trailing: AdaptiveSwitch(
-                        value: classReminders.enabled,
-                        onChanged: (value) => unawaited(classReminders.setEnabled(value)),
-                      ),
-                      onTap: () => unawaited(
-                        classReminders.setEnabled(!classReminders.enabled),
-                      ),
-                    ),
-              if (hasClassReminders && classReminders.enabled)
-                (showDivider) => TpListRow(
-                      key: const ValueKey('settings.class-reminder-lead'),
-                      icon: TpIcons.sliders,
-                      iconColor: colors.textSecondary,
-                      title: '提前提醒时间',
-                      showDivider: showDivider,
-                      trailing: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 132),
-                        child: AdaptiveSelect(
-                          accessibilityLabel: '提前提醒时间',
-                          value: '${classReminders.leadMinutes}',
-                          useIosNativeMenu: true,
-                          width: 124,
-                          options: [
-                            for (final m in ClassReminderService.supportedLeadMinutes)
-                              AdaptiveSelectOption(value: '$m', label: '提前 $m 分钟'),
-                          ],
-                          onChanged: (value) => unawaited(
-                            classReminders.setLeadMinutes(int.parse(value)),
-                          ),
-                        ),
-                      ),
                     ),
             ];
 

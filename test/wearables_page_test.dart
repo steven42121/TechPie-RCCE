@@ -9,6 +9,7 @@ import 'package:techpie/pages/wearables_page.dart';
 import 'package:techpie/services/band_service.dart';
 import 'package:techpie/services/storage_service.dart';
 import 'package:techpie/widgets/design_system/tp_list_row.dart';
+import 'package:techpie/widgets/design_system/tp_state_card.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -58,6 +59,7 @@ void main() {
     expect(find.text('Apple Watch'), findsOneWidget);
     expect(find.text('Huawei Watch'), findsNothing);
     expect(find.text(wearableBandCatalog.first.name), findsNothing);
+    expect(find.byTooltip('添加设备'), findsNothing);
     expect(bandCalls, isEmpty);
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
@@ -85,12 +87,56 @@ void main() {
     expect(find.text('请先安装小米运动健康'), findsOneWidget);
     final refresh = tester.widget<TpListRow>(find.widgetWithText(TpListRow, '刷新连接'));
     expect(refresh.onTap, isNotNull);
+    final retry = tester.widget<TpStateCard>(find.widgetWithText(TpStateCard, '操作未完成'));
+    expect(retry.onPrimaryAction, isNotNull);
     expect(find.text('同步离线支付凭证'), findsNothing);
     expect(find.text('上课提醒'), findsNothing);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 13));
     await tester.pumpAndSettle();
-    await service.stop();
+    final stopped = service.stop();
+    await tester.pump(const Duration(seconds: 13));
+    await stopped;
+    service.dispose();
+    messenger.setMockMethodCallHandler(events, null);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('a renamed or unlisted Xiaomi device keeps authorized operations available',
+      (tester) async {
+    const events = MethodChannel('test/renamed_band_events');
+    messenger.setMockMethodCallHandler(events, (_) async => null);
+    messenger.setMockMethodCallHandler(
+      bandChannel,
+      (_) async => {
+        'serviceConnected': true,
+        'nodeId': 'node',
+        'nodeName': 'My wrist device',
+        'permissionGranted': true,
+      },
+    );
+    final service = BandService(events: const EventChannel('test/renamed_band_events'));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: BandSettingsContent(
+            device: wearableBandCatalog.first,
+            service: service,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final title in ['申请通信授权', '发送测试消息', '发送测试通知']) {
+      final row = tester.widget<TpListRow>(find.widgetWithText(TpListRow, title));
+      expect(row.onTap, isNotNull, reason: title);
+    }
+    expect(find.text('设备名称与条目不同'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+    final stopped = service.stop();
+    await tester.pump(const Duration(seconds: 13));
+    await stopped;
     service.dispose();
     messenger.setMockMethodCallHandler(events, null);
     debugDefaultTargetPlatformOverride = null;

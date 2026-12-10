@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -24,7 +26,8 @@ import 'support/fake_ids_client.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('manual watch sync adopts an unowned legacy table for one account across restarts', () async {
+  test('manual watch sync adopts an unowned legacy table for one account across restarts',
+      () async {
     SharedPreferences.setMockInitialValues({});
     final storage = StorageService(await SharedPreferences.getInstance());
     final http = LoggingHttpClient(DebugLogger());
@@ -44,7 +47,11 @@ void main() {
     expect(reopened.courseTable, isNotNull);
 
     // Grants written by the older watch branch used the owner field.
-    await storage.saveCourseTable('old', const CourseTable(periods: [], courses: []), owner: 'wear:alice');
+    await storage.saveCourseTable(
+      'old',
+      const CourseTable(periods: [], courses: []),
+      owner: 'wear:alice',
+    );
     expect(reopened.courseTableForWatch('wear:alice'), isNotNull);
     expect(reopened.courseTableForWatch('wear:bob'), isNull);
   });
@@ -82,6 +89,7 @@ void main() {
     );
     addTearDown(schedule.dispose);
     expect(schedule.semesterInfo, isNull, reason: 'nothing in hand yet');
+    final round = _completedRound(schedule);
 
     // The burst: every one of these notifies the schedule through the same
     // listener, milliseconds apart.
@@ -92,8 +100,7 @@ void main() {
       );
     }
 
-    // Past the coalescing window.
-    await Future<void>.delayed(const Duration(milliseconds: 900));
+    await round;
 
     expect(
       _pathsOf(requests).where((path) => path.startsWith('/eams/courseTableForStd')).length,
@@ -134,8 +141,9 @@ void main() {
       eamsInterval: Duration.zero,
     );
     addTearDown(schedule.dispose);
+    final round = _completedRound(schedule);
     schedule.requestFetch(force: true);
-    await Future<void>.delayed(const Duration(milliseconds: 900));
+    await round;
     expect(
       _pathsOf(requests)
           .where(
@@ -158,8 +166,12 @@ void main() {
     expect(schedule.error, isNull);
 
     // The fan-out's own forced call, for the same account.
-    schedule.requestFetch(force: true);
-    await Future<void>.delayed(const Duration(milliseconds: 900));
+    fakeAsync((time) {
+      schedule.requestFetch(force: true);
+      time.elapse(const Duration(milliseconds: 900));
+      expect(schedule.loading, isFalse);
+      expect(time.nonPeriodicTimerCount, 0, reason: 'a completed round needs no new debounce');
+    });
     expect(
       _pathsOf(requests)
           .where(
@@ -219,6 +231,20 @@ void main() {
       isTrue,
     );
   });
+}
+
+Future<void> _completedRound(ScheduleService schedule) {
+  final done = Completer<void>();
+  var started = false;
+  void listener() {
+    started = started || schedule.loading;
+    if (started && !schedule.loading && !done.isCompleted) done.complete();
+  }
+
+  schedule.addListener(listener);
+  return done.future
+      .timeout(const Duration(seconds: 10))
+      .whenComplete(() => schedule.removeListener(listener));
 }
 
 class _RotatingIdsClient extends FakeIdsClient {
@@ -327,9 +353,9 @@ class _AnsweringClient extends http.BaseClient {
     final body = switch (request.url.path) {
       '/personalInfo/personCenter/index.html' => '<html>IDS</html>',
       '/personalInfo/common/getUserConf' => jsonEncode({
-        'code': '0',
-        'datas': {'uid': '20240001', 'categoryName': '学生/本科生'},
-      }),
+          'code': '0',
+          'datas': {'uid': '20240001', 'categoryName': '学生/本科生'},
+        }),
       '/eams/courseTableForStd.action' => scheduleEntry('sem-1'),
       '/eams/dataQuery.action' => semesterOptions('2025-2026', 'sem-1'),
       '/eams/courseTableForStd!courseTable.action' => emptyTimetable,

@@ -23,6 +23,7 @@ class TpListRow extends StatelessWidget {
     this.showDivider = false,
     this.destructive = false,
     this.subtitleMaxLines = 2,
+    this.titleMaxLines = 1,
   });
 
   final String title;
@@ -37,15 +38,14 @@ class TpListRow extends StatelessWidget {
   final bool showDivider;
   final bool destructive;
   final int? subtitleMaxLines;
+  final int? titleMaxLines;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.tpColors;
     final density = context.tpDensity;
-    final effectiveTitleColor =
-        destructive ? colors.dangerRed : colors.textPrimary;
-    final effectiveIconColor =
-        iconColor ?? (destructive ? colors.dangerRed : colors.brandInk);
+    final effectiveTitleColor = destructive ? colors.dangerRed : colors.textPrimary;
+    final effectiveIconColor = iconColor ?? (destructive ? colors.dangerRed : colors.brandInk);
     final hasLeading = leading != null || icon != null;
 
     final row = Padding(
@@ -53,12 +53,9 @@ class TpListRow extends StatelessWidget {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final maxWidth = constraints.maxWidth;
-          final maxValueWidth = maxWidth.isFinite
-              ? (maxWidth * 0.42).clamp(64.0, 160.0)
-              : 160.0;
-          final maxTrailingWidth = maxWidth.isFinite
-              ? (maxWidth * 0.58).clamp(48.0, maxWidth)
-              : double.infinity;
+          final maxValueWidth = maxWidth.isFinite ? (maxWidth * 0.42).clamp(64.0, 160.0) : 160.0;
+          final maxTrailingWidth =
+              maxWidth.isFinite ? (maxWidth * 0.58).clamp(48.0, maxWidth) : double.infinity;
 
           return Row(
             children: [
@@ -88,8 +85,9 @@ class TpListRow extends StatelessWidget {
                         fontWeight: FontWeight.w500,
                         color: effectiveTitleColor,
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      maxLines: titleMaxLines,
+                      overflow:
+                          titleMaxLines == null ? TextOverflow.visible : TextOverflow.ellipsis,
                     ),
                     if (subtitle != null && subtitle!.isNotEmpty) ...[
                       const SizedBox(height: 2),
@@ -97,9 +95,8 @@ class TpListRow extends StatelessWidget {
                         subtitle!,
                         style: TpTypography.itemMeta(colors),
                         maxLines: subtitleMaxLines,
-                        overflow: subtitleMaxLines == null
-                            ? TextOverflow.visible
-                            : TextOverflow.ellipsis,
+                        overflow:
+                            subtitleMaxLines == null ? TextOverflow.visible : TextOverflow.ellipsis,
                       ),
                     ],
                   ],

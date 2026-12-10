@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:techpie/models/screen_form_factor.dart';
@@ -7,6 +9,7 @@ ScreenFormFactorInfo _info({
   bool miui = true,
   bool flip = false,
   bool rear = false,
+  bool multiWindow = false,
   int displayId = 0,
   String manufacturer = 'Xiaomi',
 }) {
@@ -20,7 +23,7 @@ ScreenFormFactorInfo _info({
     density: 2.75,
     densityDpi: 440,
     isDefaultDisplay: displayId == 0,
-    isInMultiWindowMode: false,
+    isInMultiWindowMode: multiWindow,
     model: 'test',
     manufacturer: manufacturer,
     sdkInt: 36,
@@ -81,14 +84,52 @@ void main() {
       );
     });
 
-    test('secondary small landscape works without the reflection probe', () {
+    test('secondary small landscape requires the Xiaomi rear-device flag', () {
       expect(
         classifyGlanceSurface(
           logicalSize: const Size(340, 210),
           info: _info(displayId: 1),
           enabled: true,
         ),
+        GlanceSurface.none,
+      );
+      expect(
+        classifyGlanceSurface(
+          logicalSize: const Size(340, 210),
+          info: _info(rear: true, displayId: 1),
+          enabled: true,
+        ),
         GlanceSurface.rear,
+      );
+    });
+
+    test('rear-device flag does not classify a full-size external display', () {
+      expect(
+        classifyGlanceSurface(
+          logicalSize: const Size(1920, 1080),
+          info: _info(rear: true, displayId: 2),
+          enabled: true,
+        ),
+        GlanceSurface.none,
+      );
+    });
+
+    test('split-screen windows never become a glance surface', () {
+      expect(
+        classifyGlanceSurface(
+          logicalSize: const Size(506, 439),
+          info: _info(flip: true, multiWindow: true),
+          enabled: true,
+        ),
+        GlanceSurface.none,
+      );
+      expect(
+        classifyGlanceSurface(
+          logicalSize: const Size(340, 210),
+          info: _info(rear: true, displayId: 2, multiWindow: true),
+          enabled: true,
+        ),
+        GlanceSurface.none,
       );
     });
 
@@ -178,6 +219,61 @@ void main() {
   });
 
   group('ScreenFormFactorService', () {
+    test('startup and widget initialization share the first probe', () async {
+      final probe = Completer<ScreenFormFactorInfo?>();
+      var loads = 0;
+      final service = ScreenFormFactorService(
+        loader: () {
+          loads++;
+          return probe.future;
+        },
+        androidOverride: true,
+      );
+      addTearDown(service.dispose);
+
+      final startup = service.initialize();
+      final widget = service.initialize();
+      probe.complete(null);
+      await Future.wait([startup, widget]);
+      await service.initialize();
+      expect(service.isReady, isTrue);
+      expect(loads, 1);
+    });
+
+    test('queued display changes publish and complete with the latest probe', () async {
+      final first = Completer<ScreenFormFactorInfo?>();
+      final latest = Completer<ScreenFormFactorInfo?>();
+      final latestStarted = Completer<void>();
+      var loads = 0;
+      final service = ScreenFormFactorService(
+        loader: () {
+          if (++loads == 1) return first.future;
+          latestStarted.complete();
+          return latest.future;
+        },
+        androidOverride: true,
+      );
+      addTearDown(service.dispose);
+      final published = <ScreenFormFactorInfo?>[];
+      service.addListener(() => published.add(service.info));
+
+      final initial = service.initialize();
+      var completed = false;
+      final fold = service.refresh().then((_) => completed = true);
+      final resume = service.refresh();
+      first.complete(_info(rear: true, displayId: 1));
+      await latestStarted.future;
+      expect(completed, isFalse);
+      expect(service.isReady, isFalse);
+      expect(published, isEmpty);
+
+      final mainDisplay = _info(rear: true);
+      latest.complete(mainDisplay);
+      await Future.wait<void>([initial, fold, resume]);
+      expect(loads, 2);
+      expect(published, [mainDisplay]);
+    });
+
     test('is unsupported until a supported device is confirmed', () async {
       final service = ScreenFormFactorService(
         loader: () async => _info(),
@@ -185,8 +281,10 @@ void main() {
       );
 
       expect(service.supported, isFalse);
+      expect(service.isReady, isFalse);
       await service.refresh();
       expect(service.supported, isFalse);
+      expect(service.isReady, isTrue);
 
       service.dispose();
     });
@@ -204,16 +302,19 @@ void main() {
       }
     });
 
-    test('does not support matching flags from non-Xiaomi Android devices', () async {
-      final service = ScreenFormFactorService(
-        loader: () async => _info(flip: true, manufacturer: 'Google'),
-        androidOverride: true,
-      );
+    test(
+      'does not support matching flags from non-Xiaomi Android devices',
+      () async {
+        final service = ScreenFormFactorService(
+          loader: () async => _info(flip: true, manufacturer: 'Google'),
+          androidOverride: true,
+        );
 
-      await service.refresh();
-      expect(service.supported, isFalse);
-      service.dispose();
-    });
+        await service.refresh();
+        expect(service.supported, isFalse);
+        service.dispose();
+      },
+    );
 
     test('loads and notifies only when the answer changes', () async {
       var loads = 0;
